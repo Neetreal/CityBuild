@@ -375,11 +375,12 @@ function think(w: World, c: Citizen) {
   // Отрезан от города (снесли мост): переправляем на свой берег
   if (w.regionAt(c.x, c.y) !== w.regionAt(...w.door(hall))) rescue(w, c, hall);
 
+  // Проголодался — сначала поесть: и груз, и еда лежат на складе, дорога одна
+  if (c.sat < 40 && FOODS.some((f) => t.res[f] >= 1)) return void setPlan(w, c, 'eat', [{ k: 'store' }, { k: 'eat' }]);
   if (c.carry) return void setPlan(w, c, 'haul', [{ k: 'store' }, { k: 'drop' }]);
 
   const home = c.home ? w.buildings.get(c.home) : undefined;
   const cold = localTemp(w, c.x, c.y) < COLD_AT;
-  if (c.sat < 40 && FOODS.some((f) => t.res[f] >= 1)) return void setPlan(w, c, 'eat', [{ k: 'store' }, { k: 'eat' }]);
   if (cold && c.heat < 40) {
     const b = home?.warm ? home : hall;
     return void setPlan(w, c, 'warm', [{ k: 'door', b: b.id }, { k: 'wait', t: 80, in: b.id }]);

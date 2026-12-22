@@ -155,6 +155,22 @@ describe('город живёт', () => {
     expect(autumn(3, 20)[0]).toMatch(/^На зиму нужно около \d+ еды и 10 дров, а есть \d+ и 3$/);
   });
 
+  it('голодный бросает дело и идёт есть: при полном складе голод не наступает', () => {
+    const w = new World('карта8');
+    const t = settle(w);
+    const bot = new Bot(w, t);
+    const bad: string[] = [];
+    const log = w.log.bind(w);
+    w.log = (tn, kind, text, at) => {
+      if (kind === 'bad' && (text.includes('голод') || text.includes('умер'))) bad.push(text);
+      log(tn, kind, text, at);
+    };
+    bot.play(YEAR * 2, () => w.ch.clear());
+    w.log = log;
+    expect(bad).toEqual([]);
+    checkInvariants(w);
+  });
+
   it('без еды и дров город вымирает: зима опасна', () => {
     const w = new World('голод');
     const t = settle(w);
