@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: [peer]
+        role: [owner, friend]
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
@@ -22,5 +22,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm i --no-save playwright-core peerjs@1.5.5
-      - run: npx tsx .github/net/${{ matrix.role }}.mjs
+      - run: npm i --no-save playwright-core
+      - run: npm run build:web
+      - run: npx tsx .github/net/two.mjs ${{ matrix.role }}

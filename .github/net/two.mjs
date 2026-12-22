@@ -9,8 +9,8 @@ const LIVE = process.env.LIVE === '1'; const SITE = 'https://neetreal.github.io/
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const t00 = Date.now();
 const out = []; const say = (s) => { const l = `${((Date.now() - t00) / 1000).toFixed(0)}с ${s}`; out.push(l); console.log(l); };
 const esc = (s) => s.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A');
-const finish = (code = 0) => { for (let k = 0; k < out.length; k += 14) console.log(`::notice title=${ROLE} ${k / 14 + 1}::${esc(out.slice(k, k + 14).join('\n'))}`); setTimeout(() => process.exit(code), 500); };
-setTimeout(() => { say('ВРЕМЯ ВЫШЛО'); finish(1); }, 9.5 * 60_000);
+const finish = (code = 0) => { let part = '', n = 1; const flush = () => { if (part) console.log(`::notice title=${ROLE} ${n++}::${esc(part)}`); part = ''; }; for (const l of out) { if (part.length + l.length > 1700) flush(); part += (part ? '\n' : '') + l; } flush(); setTimeout(() => process.exit(code), 500); };
+setTimeout(() => { say('ВРЕМЯ ВЫШЛО'); finish(1); }, 11 * 60_000);
 
 // --- Как две машины договариваются между собой: через HiveMQ и shiftr сразу ---
 const heard = []; const lines = [];
@@ -20,7 +20,7 @@ for (const [url, login] of [['wss://broker.hivemq.com:8884/mqtt', ''], ['wss://p
 const tell = (who, text) => { for (const l of lines) l.send(`${RUN}/${who}`, new TextEncoder().encode(text)); };
 
 // --- Браузер ---
-const HOSTS = { peerjs: '0.peerjs.com', hivemq: 'broker.hivemq.com', shiftr: 'public.cloud.shiftr.io', emqx: 'broker.emqx.io', mosquitto: 'test.mosquitto.org' };
+const HOSTS = { hivemq: 'broker.hivemq.com', shiftr: 'public.cloud.shiftr.io', emqx: 'broker.emqx.io', mosquitto: 'test.mosquitto.org', noslol: 'nos.lol', snort: 'relay.snort.social', damus: 'relay.damus.io' };
 const NO_UDP = ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--webrtc-ip-handling-policy=disable_non_proxied_udp'];
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff' };
 const launch = (blocked = [], extra = []) => chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...(blocked.length ? ['--host-resolver-rules=' + blocked.map((n) => `MAP ${HOSTS[n]} ~NOTFOUND`).join(',')] : []), ...extra] });
@@ -45,13 +45,15 @@ async function owner() {
   for (const [dx, dy] of [[0, 0], [0, -30], [30, 0], [-30, 0], [0, 40]]) { await p.mouse.move(640 + dx, 380 + dy); await wait(600); await p.mouse.click(640 + dx, 380 + dy); await wait(800); if (await p.locator('.naming').count()) break; }
   await p.fill('.naming input', 'Проба'); await p.click('text=Основать город'); await p.waitForSelector('.shelf'); const link = p.url(); say(`город открыт ${link}`);
   await p.click('text=Позвать друга'); const d = await until(async () => (await text(p, '.invite')).includes('Город открыт'), 30000); say(`дверь открыта через ${d} мс`); await p.click('text=Позвать друга');
+  const cdp = await p.context().newCDPSession(p); const { windowId } = await cdp.send('Browser.getWindowForTarget'); await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } }).catch((e) => say(`не свернуть: ${e}`)); await wait(500); say(`окно хозяина: ${await p.evaluate(() => document.visibilityState)}`);
+  const reply = (t) => p.evaluate((t) => { const i = document.querySelector('.feed form input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, t); i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); }, t);
   let last = ''; let answered = 0; let most = 0;
   while (!heard.includes('конец')) {
     tell('friend', link); await wait(100);
-    const f = await text(p, '.feed').catch(() => ''); const m = [...f.matchAll(/пинг (\S+)/g)].at(-1)?.[1] ?? ''; if (m && m !== last) { last = m; answered++; await chat(p, `понг ${m}`); }
+    const f = await p.evaluate(() => document.querySelector('.feed')?.innerText ?? ''); const m = [...f.matchAll(/пинг (\S+)/g)].at(-1)?.[1] ?? ''; if (m && m !== last) { last = m; answered++; await reply(`понг ${m}`); }
     const n = await p.locator('.face').count(); if (n > most) most = n;
   }
-  say(`ответов на пинги ${answered}, больше всего игроков сразу ${most}`); await b.close(); finish();
+  say(`ответов на пинги ${answered}, больше всего игроков сразу ${most}, окно: ${await p.evaluate(() => document.visibilityState)}`); await b.close(); finish();
 }
 
 async function visit(link, name, blocked, extra = [], stay = 0) {
@@ -73,7 +75,7 @@ async function friend() {
   await visit(link, 'обычный', [], [], 20000);
   await visit(link, 'без UDP', [], NO_UDP, 60000);
   for (const n of all) await visit(link, `только ${n}`, all.filter((x) => x !== n));
-  for (const n of all.slice(1)) await visit(link, `обход ${n}`, all.filter((x) => x !== n), NO_UDP, 15000);
+  for (const n of all.slice(0, 4)) await visit(link, `обход ${n}`, all.filter((x) => x !== n), NO_UDP, 15000);
   await visit(link.replace(/#.*/, '#ZZZZZ'), 'не туда', []);
   for (let k = 0; k < 10; k++) { tell('owner', 'конец'); await wait(300); } finish();
 }
