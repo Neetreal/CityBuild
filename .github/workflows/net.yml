@@ -1,4 +1,4 @@
-# Временная проверка служб на настоящем интернете. В main не попадёт.
+# Временная проверка связи на настоящем интернете. В main не попадёт.
 name: Проба сети
 on:
   push:
@@ -8,8 +8,13 @@ permissions:
   contents: read
 jobs:
   probe:
+    name: ${{ matrix.role }}
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [owner, friend]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -17,5 +22,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm i --no-save @noble/secp256k1 playwright-core
-      - run: npx tsx .github/net/probe.ts
+      - run: npm i --no-save playwright-core
+      - run: npm run build:web
+      - run: npx tsx .github/net/two.mjs ${{ matrix.role }}
