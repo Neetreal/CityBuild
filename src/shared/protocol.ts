@@ -155,8 +155,13 @@ export const MARK_TREES = 1;
 export const MARK_STONE = 2;
 export const MARK_BERRIES = 4;
 
+/** Растёт, когда старая страница перестаёт понимать новый город и наоборот. */
+export const PROTOCOL = 1;
+
 /** Кто подключается. Ключ (token) возвращает игрока на его место после обрыва связи. */
 export interface Hello {
+  /** PROTOCOL страницы, с которой пришёл игрок. */
+  v: number;
   name: string;
   color: string;
   token: string;
@@ -164,9 +169,19 @@ export interface Hello {
   own: boolean;
 }
 
+/** Что известно о комнате до входа. */
+export interface RoomInfo {
+  code: string;
+  town: string | null;
+  year: number;
+  players: string[];
+}
+
 export type ClientMsg =
   | ({ k: 'create'; seed?: string } & Hello)
   | ({ k: 'join'; room: string } & Hello)
+  /** Посмотреть на комнату, не входя. */
+  | { k: 'look'; room: string }
   | { k: 'cmd'; c: Command }
   | { k: 'speed'; v: number }
   | { k: 'chat'; text: string }
@@ -210,6 +225,7 @@ export type ServerMsg =
   | ({ k: 'chat' } & ChatLine)
   | { k: 'ping'; id: number; x: number; y: number }
   | { k: 'cursor'; id: number; x: number; y: number; tool: string | null; r: number }
+  | { k: 'look'; room: RoomInfo | null }
   | { k: 'reject'; text: string }
   /** Войти не удалось или соединение вытеснено: переподключаться не нужно. */
   | { k: 'fail'; text: string }

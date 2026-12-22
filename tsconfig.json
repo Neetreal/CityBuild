@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
+    "paths": { "#way": ["./src/client/serverWay.ts"] },
     "jsx": "react-jsx",
     "jsxImportSource": "preact",
     "strict": true,

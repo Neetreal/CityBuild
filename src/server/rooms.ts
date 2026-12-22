@@ -1,20 +1,16 @@
 // Все комнаты сервера и их сохранения на диске.
-import { randomInt } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { isCode, newCode } from '../room/code';
+import { Room, type RoomFile } from '../room/room';
 import { World } from '../sim/world';
-import { Room, type RoomFile } from './room';
 
 const DIR = resolve(process.env.DATA_DIR ?? 'data', 'rooms');
-// Без похожих символов: O и 0, I и 1
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const UNLOAD_AFTER = 2 * 60_000;
 /** Каждая открытая комната держит в памяти целый мир. Пустые выгружаются сами. */
 const MAX_ROOMS = 200;
 
 const rooms = new Map<string, Room>();
-
-export const isCode = (s: unknown): s is string => typeof s === 'string' && /^[A-Z2-9]{5}$/.test(s);
 
 const fileOf = (code: string) => join(DIR, `${code}.json`);
 
@@ -22,7 +18,7 @@ export function createRoom(seed: string): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code = '';
   do {
-    code = Array.from({ length: 5 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+    code = newCode();
   } while (rooms.has(code) || existsSync(fileOf(code)));
   const room = new Room(code, new World(seed));
   rooms.set(code, room);

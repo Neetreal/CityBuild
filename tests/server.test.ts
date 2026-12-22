@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { PLAYER_COLORS } from '../src/shared/config';
 import { hallSite, idx, placementError } from '../src/shared/placement';
-import type { ServerMsg } from '../src/shared/protocol';
+import { PROTOCOL, type ServerMsg } from '../src/shared/protocol';
 import { World } from '../src/sim/world';
 
 const SEED = 'долина';
@@ -62,7 +62,7 @@ class Client {
   }
 }
 
-const hello = (name: string, token = '') => ({ name, color: PLAYER_COLORS[0], token, own: false });
+const hello = (name: string, token = '') => ({ v: PROTOCOL, name, color: PLAYER_COLORS[0], token, own: false });
 
 beforeAll(start);
 afterAll(async () => {
@@ -132,7 +132,7 @@ describe('сервер', () => {
     // JSON может подменить toString: приведение такого объекта к строке бросает ошибку
     const evil = { toString: 1, valueOf: 1 };
     const bad = await Client.open();
-    for (const m of ['{', 'null', '[]', '{"k":"__proto__"}', { k: 'join', room: evil }, { k: 'create', seed: evil, name: evil, color: evil, token: '' }]) bad.send(m);
+    for (const m of ['{', 'null', '[]', '{"k":"__proto__"}', { k: 'join', v: PROTOCOL, room: evil }, { k: 'create', v: PROTOCOL, seed: evil, name: evil, color: evil, token: '' }]) bad.send(m);
     await bad.wait('welcome');
     for (const k of ['found', 'build', 'raze', 'road', 'mark', 'trade', '__proto__']) bad.send({ k: 'cmd', c: { k, x: evil, y: evil, r: evil, b: evil, id: evil, n: evil, tiles: evil, name: evil } });
     for (const m of [{ k: 'cursor', x: 1, y: 1, tool: evil, r: evil }, { k: 'chat', text: evil }, { k: 'speed', v: evil }]) bad.send(m);

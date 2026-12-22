@@ -1,7 +1,9 @@
-// Связь с сервером: вход, переподключение, разбор сообщений.
-import type { ClientMsg, Command, ServerMsg } from '../shared/protocol';
+// Связь с городом: вход, переподключение, разбор сообщений. Где город живёт, знает way.
+import { way } from '#way';
+import { PROTOCOL, type ClientMsg, type Command, type Hello, type ServerMsg } from '../shared/protocol';
 import { Game } from './game';
 import * as S from './store';
+import type { Want, Wire } from './way';
 
 type Remote = { x: number; y: number; tool: string | null; r: number; at: number };
 
@@ -13,15 +15,17 @@ export const events: {
   ping: (x: number, y: number, color: string) => void;
 } = { world: () => {}, ping: () => {} };
 
-let ws: WebSocket | null = null;
+let wire: Wire | null = null;
 let retry = 0;
 let timer = 0;
-let wanted: { k: 'create'; seed: string } | { k: 'join'; room: string } | null = null;
+let wanted: Want | null = null;
 
-function hello() {
+/** fresh — просимся новым игроком: ключ этой вкладки может быть занят той, с которой её скопировали. */
+function hello(fresh: boolean): Hello {
   const code = wanted?.k === 'join' ? wanted.room : '';
-  const own = code ? S.memory.get(`token:${code}`, 'tab') : '';
+  const own = code && !fresh ? S.memory.get(`token:${code}`, 'tab') : '';
   return {
+    v: PROTOCOL,
     name: S.myName.value.trim() || 'Безымянный',
     color: S.myColor.value,
     token: own || (code ? S.memory.get(`token:${code}`) : ''),
@@ -30,7 +34,7 @@ function hello() {
 }
 
 export function send(m: ClientMsg) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify(m));
+  wire?.send(JSON.stringify(m));
 }
 
 export const command = (c: Command) => send({ k: 'cmd', c });
@@ -48,8 +52,8 @@ export function joinRoom(code: string) {
 export function leaveRoom() {
   wanted = null;
   clearTimeout(timer);
-  ws?.close();
-  ws = null;
+  hangUp();
+  way.leave();
   S.link.value = 'menu';
   S.room.value = '';
   S.town.value = null;
@@ -60,7 +64,12 @@ export function leaveRoom() {
   S.panel.value = null;
   S.setTool({ k: 'look' });
   cursors.clear();
-  history.replaceState(null, '', '/');
+}
+
+function hangUp() {
+  const w = wire;
+  wire = null;
+  w?.close();
 }
 
 function open() {
@@ -68,28 +77,32 @@ function open() {
   clearTimeout(timer);
   S.failure.value = '';
   if (S.link.value === 'menu') S.link.value = 'connecting';
-  const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws = sock;
-  sock.onopen = () => {
-    if (!wanted || sock !== ws) return sock.close();
-    send(wanted.k === 'create' ? { k: 'create', seed: wanted.seed, ...hello() } : { k: 'join', room: wanted.room, ...hello() });
-  };
-  sock.onmessage = (e) => {
-    if (sock === ws) receive(JSON.parse(String(e.data)) as ServerMsg);
-  };
-  sock.onclose = () => {
-    if (sock !== ws || !wanted) return;
-    if (S.link.value === 'connecting' && retry >= 2) {
-      wanted = null;
-      retry = 0;
-      S.link.value = 'menu';
-      S.failure.value = 'Сервер не отвечает. Попробуйте ещё раз';
-      return;
-    }
-    if (S.link.value === 'playing') S.link.value = 'lost';
-    retry++;
-    timer = window.setTimeout(open, Math.min(8000, 500 * 1.7 ** retry));
-  };
+  hangUp();
+  const w = way.dial(wanted, {
+    open: (fresh = false) => {
+      if (w !== wire || !wanted) return;
+      const me = hello(fresh && S.room.value === '');
+      send(wanted.k === 'create' ? { k: 'create', seed: wanted.seed, ...me } : { k: 'join', room: wanted.room, ...me });
+    },
+    text: (t) => {
+      if (w === wire) receive(JSON.parse(t) as ServerMsg);
+    },
+    close: (why) => {
+      if (w !== wire || !wanted) return;
+      wire = null;
+      if (S.link.value === 'connecting' && (why || retry >= 2)) {
+        wanted = null;
+        retry = 0;
+        S.link.value = 'menu';
+        S.failure.value = why ?? 'Город не отвечает. Попробуйте ещё раз';
+        return;
+      }
+      if (S.link.value === 'playing') S.link.value = 'lost';
+      retry++;
+      timer = window.setTimeout(open, Math.min(20_000, 500 * 1.7 ** retry));
+    },
+  });
+  wire = w;
 }
 
 function receive(m: ServerMsg) {
@@ -100,7 +113,8 @@ function receive(m: ServerMsg) {
       wanted = { k: 'join', room: m.room };
       S.memory.set(`token:${m.room}`, m.token, 'tab');
       S.memory.set(`token:${m.room}`, m.token);
-      S.memory.set('last', m.room);
+      // Свои города браузер помнит и так, а этот без кода потом не найти
+      if (S.place.value !== 'here') S.memory.set('last', m.room);
       S.me.value = m.you;
       S.room.value = m.room;
       S.speed.value = m.speed;
@@ -112,8 +126,8 @@ function receive(m: ServerMsg) {
       S.game.now = g;
       S.feed.value = [];
       for (const c of m.chat) S.addLine({ chat: c }, false);
-      history.replaceState(null, '', `/${m.room}`);
       refresh(g);
+      way.enter(m.room);
       events.world(g, first);
       if (first) S.setTool(S.town.value ? { k: 'look' } : { k: 'found' });
       S.link.value = 'playing';
@@ -129,6 +143,7 @@ function receive(m: ServerMsg) {
       if (!had && S.town.value) {
         S.site.value = null;
         S.setTool({ k: 'look' });
+        way.enter(S.room.value);
         events.world(g, false);
       }
       return;
@@ -152,9 +167,6 @@ function receive(m: ServerMsg) {
       S.site.value = null;
       return S.toast(m.text);
     case 'fail':
-      wanted = null;
-      ws?.close();
-      ws = null;
       leaveRoom();
       S.failure.value = m.text;
       return;

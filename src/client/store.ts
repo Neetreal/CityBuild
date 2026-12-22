@@ -36,6 +36,12 @@ export const memory = {
 
 export const link = signal<'menu' | 'connecting' | 'playing' | 'lost'>('menu');
 export const failure = signal('');
+/** Где живёт город: на сервере, в этом браузере или в браузере друга. */
+export const place = signal<'server' | 'here' | 'friend'>('server');
+/** Могут ли друзья войти в город, открытый в этом браузере. wait — ещё выясняем. */
+export const door = signal<'wait' | 'open' | 'shut'>('wait');
+/** Браузер не даёт сохранить город. */
+export const unsaved = signal(false);
 export const room = signal('');
 export const me = signal(0);
 export const players = signal<PlayerView[]>([]);

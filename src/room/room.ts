@@ -1,25 +1,35 @@
 // Комната: один мир и игроки в нём. Крутит симуляцию и рассылает изменения.
-import { randomUUID } from 'node:crypto';
-import type { WebSocket } from 'ws';
-import { MAX_PLAYERS, PLAYER_COLORS, SPEEDS } from '../shared/config';
-import type { ChatLine, ClientMsg, Hello, PlayerView, ServerMsg } from '../shared/protocol';
+// Живёт на сервере или в браузере хозяина города, поэтому ничего не знает ни о Node.js, ни о странице.
+import { MAX_PLAYERS, PLAYER_COLORS, SPEEDS, yearOf } from '../shared/config';
+import type { ChatLine, ClientMsg, Hello, PlayerView, RoomInfo, ServerMsg } from '../shared/protocol';
 import { okCell, run } from '../sim/commands';
 import { load, save, type SaveData } from '../sim/save';
 import { foundTown, step } from '../sim/towns';
 import { buildingView, citizenDetail, citizenView, snapshot, townView } from '../sim/views';
 import { World } from '../sim/world';
+import { newToken } from './code';
 
 const FLUSH_MS = 100;
 /** Клиент, который не успевает читать, отключается и заходит заново со свежим снимком. */
 const MAX_BUFFER = 8 * 1024 * 1024;
 
-interface Player {
+/** Соединение с игроком. Устроено как WebSocket: на сервере это он и есть. */
+export interface Conn {
+  /** 1 — открыто. */
+  readonly readyState: number;
+  readonly bufferedAmount: number;
+  send(text: string): void;
+  close(): void;
+  terminate(): void;
+}
+
+export interface Player {
   id: number;
   token: string;
   name: string;
   color: string;
   town: number;
-  ws: WebSocket | null;
+  ws: Conn | null;
 }
 
 export interface RoomFile {
@@ -45,6 +55,8 @@ export class Room {
   emptySince = Date.now();
   /** Есть что сохранять: время шло или игроки что-то меняли, в том числе на паузе. */
   changed = false;
+  /** Игроки что-то поменяли сами. Это обиднее всего потерять, поэтому сохраняют вскоре после команды. */
+  touched = false;
 
   constructor(readonly code: string, readonly world: World) {}
 
@@ -68,6 +80,12 @@ export class Room {
     return [...this.players.values()].filter((p) => p.ws);
   }
 
+  /** Что видно снаружи, до входа. */
+  info(): RoomInfo {
+    const t = this.world.towns.values().next().value;
+    return { code: this.code, town: t?.name ?? null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name) };
+  }
+
   /** Пока все игроки строят один город. Сама симуляция допускает сколько угодно. */
   private get sharedTown(): number {
     return this.world.towns.keys().next().value ?? 0;
@@ -75,7 +93,7 @@ export class Room {
 
   // --- Вход и выход ---
 
-  join(ws: WebSocket, hello: Hello): Player | string {
+  join(ws: Conn, hello: Omit<Hello, 'v'>): Player | string {
     const name = clean(hello.name, 20) || 'Безымянный';
     let p = [...this.players.values()].find((q) => q.token === hello.token);
     if (p?.ws) {
@@ -88,7 +106,7 @@ export class Room {
     if (!p) {
       if (this.online.length >= MAX_PLAYERS) return `В комнате уже ${MAX_PLAYERS} игроков`;
       const id = Math.max(0, ...this.players.keys()) + 1;
-      p = { id, token: randomUUID(), name, color: '', town: this.sharedTown, ws: null };
+      p = { id, token: newToken(), name, color: '', town: this.sharedTown, ws: null };
       this.players.set(id, p);
       // Давно ушедших забываем, чтобы список не рос бесконечно
       for (const q of this.players.values()) if (this.players.size > 40 && !q.ws && q !== p) this.players.delete(q.id);
@@ -110,7 +128,7 @@ export class Room {
     return p;
   }
 
-  leave(p: Player, ws: WebSocket) {
+  leave(p: Player, ws: Conn) {
     if (p.ws !== ws) return;
     p.ws = null;
     this.broadcast({ k: 'players', list: this.playerList() });
@@ -147,6 +165,7 @@ export class Room {
         }
         this.hot = true;
         this.changed = true;
+        this.touched = true;
         return;
       }
       case 'speed':
@@ -206,7 +225,7 @@ export class Room {
         console.error(`Комната ${this.code}, тик ${this.world.tick}:`, e);
         this.speed = 0;
         this.broadcast({ k: 'speed', v: 0, by: '' });
-        this.broadcast({ k: 'chat', from: 'Сервер', color: '#c9a45c', text: 'В городе произошёл сбой, время остановлено. Снимите паузу, чтобы попробовать продолжить' });
+        this.broadcast({ k: 'chat', from: 'CityBuild', color: '#c9a45c', text: 'В городе произошёл сбой, время остановлено. Снимите паузу, чтобы попробовать продолжить' });
       }
     }
     this.flush();

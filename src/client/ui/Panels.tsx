@@ -1,4 +1,5 @@
 // Большие окна: наука, торговля, склад, город, управление.
+import { way } from '#way';
 import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { SPEEDS } from '../../shared/config';
@@ -278,12 +279,17 @@ export function Help() {
         ))}
       </div>
       <h3>Комната {S.room.value}</h3>
-      <p>Город сохраняется сам. Вернуться можно по той же ссылке или коду.</p>
+      {S.place.value === 'server' && <p>Город сохраняется сам. Вернуться можно по той же ссылке или коду.</p>}
+      {S.place.value === 'here' && <p>Город сам сохраняется в этом браузере. Если удалить данные сайта, он пропадёт, поэтому иногда скачивайте копию.</p>}
+      {S.place.value === 'friend' && <p>Город хранится у хозяина. Вернуться можно по той же ссылке, пока он в игре.</p>}
       <p class="dim">На телефоне один палец двигает карту, два приближают и вращают.</p>
-      <button class="btn" onClick={() => {
-        S.help.value = false;
-        leaveRoom();
-      }}>Выйти в меню</button>
+      <div class="row">
+        {S.place.value === 'here' && S.town.value && <button class="btn" onClick={() => void way.own?.download(S.room.value, S.town.value!.name)}>Скачать копию</button>}
+        <button class="btn" onClick={() => {
+          S.help.value = false;
+          leaveRoom();
+        }}>Выйти в меню</button>
+      </div>
       </div>
       </div>
     </Window>
