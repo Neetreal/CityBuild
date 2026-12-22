@@ -5,7 +5,7 @@ import type { Card, Ears, Seen, Way, Wire } from '../client/way';
 import { isCode, newToken } from '../room/code';
 import type { ServerMsg } from '../shared/protocol';
 import type { FromHost, Taken, ToHost } from './host';
-import { absent, callHost, openDoor } from './peers';
+import { absent, beat, callHost, openDoor, type Teller } from './peers';
 
 const NO_WORKER = 'Город не запустился. Перезагрузите страницу';
 
@@ -33,6 +33,9 @@ worker.onmessage = ({ data: m }: MessageEvent<FromHost>) => {
       return;
     case 'unsaved':
       S.unsaved.value = m.on;
+      return;
+    case 'beat':
+      return beat();
   }
 };
 
@@ -72,9 +75,27 @@ function ownLine(ears: Ears): Wire {
 
 let friend: Wire | null = null;
 
+const tell: Teller = {
+  step: (text) => (S.step.value = text),
+  report: (text) => {
+    S.step.value = '';
+    S.report.value = `${text}. ${navigator.userAgent}`;
+  },
+  path: (byMail) => {
+    S.relayed.value = byMail;
+    S.step.value = '';
+    S.report.value = '';
+  },
+};
+
+function call(code: string, ears: Ears): Wire {
+  S.step.value = '';
+  return callHost(code, ears, tell);
+}
+
 function friendLine(code: string, ears: Ears): Wire {
   S.place.value = 'friend';
-  return (friend = callHost(code, ears));
+  return (friend = call(code, ears));
 }
 
 // --- Дверь для друзей ---
@@ -137,7 +158,7 @@ const page = () => location.href.split('#')[0];
 function peek(code: string): Promise<Seen> {
   return new Promise((ok) => {
     const none = (why?: string): Seen => ({ room: null, why: why && why !== absent(code) ? `${why}. Пробуем снова…` : `${absent(code)}. Ждём…`, wait: true });
-    const wire = callHost(code, {
+    const wire = call(code, {
       open: () => wire.send(JSON.stringify({ k: 'look', room: code })),
       text: (text) => {
         const m = JSON.parse(text) as ServerMsg;
