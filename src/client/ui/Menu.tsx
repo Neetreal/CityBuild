@@ -1,0 +1,278 @@
+// Начальный экран: имя, цвет, новый город или вход к друзьям.
+import { way } from '#way';
+import { useSignal, useSignalEffect } from '@preact/signals';
+import { useEffect, useRef } from 'preact/hooks';
+import { MAX_PLAYERS, PLAYER_COLORS } from '../../shared/config';
+import type { RoomInfo } from '../../shared/protocol';
+import { plural } from '../../shared/text';
+import { command, createRoom, joinRoom } from '../net';
+import * as S from '../store';
+import type { Card, Seen } from '../way';
+import { Icon } from './icons';
+
+function about(r: RoomInfo, mine: boolean) {
+  const n = r.players.length;
+  const where = r.town ? `${r.town}, год ${r.year}` : 'Город ещё не основан';
+  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}`;
+}
+
+const enterOn = (fn: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  fn();
+};
+
+export function Menu() {
+  const invite = useRef(way.invited()).current;
+  /** Город по ссылке. null — ещё ищем. */
+  const seen = useSignal<Seen | null>(null);
+  /** Город на сервере или у друга, в котором играли в прошлый раз. */
+  const last = useSignal<Seen | null>(null);
+  const towns = useSignal<Card[]>([]);
+  const seed = useSignal('');
+  const code = useSignal('');
+  const needName = useSignal(false);
+  const name = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const busy = S.link.value === 'connecting';
+
+  const reread = async () => (towns.value = (await way.own?.towns()) ?? []);
+
+  // Город по ссылке ищем, пока не найдётся: хозяин мог ещё не войти в игру.
+  // Чем дольше его нет, тем реже спрашиваем: забытая вкладка не должна нагружать чужую службу
+  const search = useRef({ turn: 0, timer: 0, tries: 0 }).current;
+  const find = async () => {
+    const turn = ++search.turn;
+    clearTimeout(search.timer);
+    const r = await way.look(invite);
+    if (turn !== search.turn) return;
+    seen.value = r;
+    if (!r.room && r.wait) search.timer = window.setTimeout(find, Math.min(20_000, 4000 + 1000 * search.tries++));
+  };
+  // Войти не вышло: возможно, хозяин только что ушёл
+  useSignalEffect(() => {
+    if (S.failure.value && invite && seen.peek()) void find();
+  });
+
+  useEffect(() => {
+    if (invite) void find();
+    void reread().then((own) => {
+      const l = S.memory.get('last');
+      if (l && l !== invite && !own.some((t) => t.code === l)) void way.look(l).then((r) => (last.value = r));
+    });
+    name.current?.focus();
+    return () => {
+      search.turn++;
+      clearTimeout(search.timer);
+    };
+  }, []);
+
+  const go = (fn: () => void) => {
+    if (!S.myName.value.trim()) {
+      needName.value = true;
+      name.current?.focus();
+      return;
+    }
+    S.memory.set('name', S.myName.value.trim());
+    S.memory.set('color', S.myColor.value);
+    fn();
+  };
+
+  const upload = async (input: HTMLInputElement) => {
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    S.failure.value = '';
+    if (!(await way.own!.upload(f))) {
+      S.failure.value = `«${f.name}» не похож на сохранённый город`;
+      return;
+    }
+    await reread();
+  };
+
+  // Куда можно войти сразу: город по ссылке, иначе свой последний и тот, где играли у друга
+  const boxes: { room: RoomInfo; mine: boolean }[] = [];
+  const here = towns.value[0];
+  if (invite) {
+    if (seen.value?.room) boxes.push(seen.value);
+  } else {
+    if (here) boxes.push({ room: { code: here.code, town: here.name, year: here.year, players: [] }, mine: true });
+    if (last.value?.room?.town) boxes.push(last.value);
+  }
+  const missing = invite && seen.value && !seen.value.room ? seen.value : null;
+  const waiting = invite && !boxes.length && (!missing || missing.wait);
+  const others = towns.value.filter((t) => boxes.every((b) => b.room.code !== t.code));
+  const create = () => go(() => createRoom(seed.value));
+  /** Главная кнопка экрана — «Основать». Главная срабатывает и по Enter в поле имени. */
+  const fresh = !invite && !boxes.length;
+
+  return (
+    <main class="menu">
+      <div class="menu-roof">
+        <h1>CityBuild</h1>
+        <p>Стройте город вместе с друзьями</p>
+      </div>
+      <form
+        class="menu-body"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (boxes.length) go(() => joinRoom(boxes[0].room.code));
+          else if (fresh) create();
+        }}
+      >
+        <label class="field">
+          <span>Как вас зовут</span>
+          <input
+            ref={name}
+            value={S.myName.value}
+            maxLength={20}
+            autocomplete="nickname"
+            aria-invalid={needName.value}
+            onInput={(e) => {
+              S.myName.value = e.currentTarget.value;
+              needName.value = false;
+            }}
+          />
+          {needName.value && <em>Напишите имя, чтобы друзья вас узнали</em>}
+        </label>
+        <div class="field">
+          <span id="color-label">Ваш цвет</span>
+          <div class="swatches" role="radiogroup" aria-labelledby="color-label">
+            {PLAYER_COLORS.map((c, i) => (
+              <button type="button" role="radio" aria-checked={S.myColor.value === c} aria-label={`Цвет ${i + 1}`} style={`--c:${c}`} onClick={() => (S.myColor.value = c)} />
+            ))}
+          </div>
+        </div>
+
+        {S.failure.value && <p class="menu-error" role="alert">{S.failure.value}</p>}
+
+        {missing && !missing.wait && !S.failure.value && <p class="menu-error">{missing.why}</p>}
+        {waiting && (
+          <div class="menu-invite" aria-live="polite">
+            <p>{missing?.why ?? `Ищем город ${invite}…`}</p>
+            <button type="button" class="btn big" disabled>Войти к друзьям</button>
+          </div>
+        )}
+        {boxes.map(({ room, mine }, i) => (
+          <div class="menu-invite" key={room.code}>
+            <p>{about(room, mine)}</p>
+            <button type={i ? 'button' : 'submit'} class={i ? 'btn big' : 'btn main big'} disabled={busy} onClick={i ? () => go(() => joinRoom(room.code)) : undefined}>
+              {busy && !i ? 'Подключаемся…' : mine || !way.own && !invite ? 'Продолжить' : 'Войти к друзьям'}
+            </button>
+          </div>
+        ))}
+        {others.length > 0 && (
+          <details class="menu-towns">
+            <summary>{others.length < towns.value.length ? 'Другие ваши города' : 'Ваши города'}: {others.length}</summary>
+            <ul>
+              {others.map((t) => (
+                <li key={t.code}>
+                  <button type="button" disabled={busy} onClick={() => go(() => joinRoom(t.code))}>
+                    <b>{t.name}</b><small>год {t.year}, {t.pop} {plural(t.pop, 'житель', 'жителя', 'жителей')}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <div class="menu-cols">
+          <section>
+            <h2>Новый город</h2>
+            <label class="field" title="Одно и то же слово всегда даёт одну и ту же карту">
+              <span>Слово для карты</span>
+              <input value={seed.value} maxLength={32} placeholder="случайное" onInput={(e) => (seed.value = e.currentTarget.value)} onKeyDown={enterOn(() => !busy && create())} />
+            </label>
+            <button type={fresh ? 'submit' : 'button'} class={fresh ? 'btn main big' : 'btn big'} disabled={busy} onClick={fresh ? undefined : create}>
+              {busy && !boxes.length ? 'Подключаемся…' : 'Основать'}
+            </button>
+          </section>
+          <section>
+            <h2>К друзьям</h2>
+            <label class="field">
+              <span>Код комнаты</span>
+              <input
+                class="code"
+                value={code.value}
+                maxLength={5}
+                autocapitalize="characters"
+                autocomplete="off"
+                spellcheck={false}
+                onInput={(e) => (code.value = e.currentTarget.value.toUpperCase().replace(/[^A-Z2-9]/g, ''))}
+                onKeyDown={enterOn(() => !busy && code.value.length === 5 && go(() => joinRoom(code.value)))}
+              />
+            </label>
+            <button type="button" class="btn big" disabled={busy || code.value.length !== 5} onClick={() => go(() => joinRoom(code.value))}>Войти</button>
+          </section>
+        </div>
+        {way.own && (
+          <p class="menu-file">
+            <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => void upload(e.currentTarget)} />
+            <button type="button" disabled={busy} onClick={() => file.current!.click()}>Открыть город из файла</button>
+          </p>
+        )}
+      </form>
+    </main>
+  );
+}
+
+const NAMES = ['Дубрава', 'Белозёрск', 'Лукоморье', 'Медовый Яр', 'Заречье', 'Ясный Бор', 'Журавлиха', 'Светлогорье', 'Рябиновка', 'Тихая Заводь', 'Соколья Гора', 'Липовец'];
+
+/** Название города перед основанием. */
+export function Naming() {
+  const name = useSignal(NAMES[Math.floor(Math.random() * NAMES.length)]);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.select(), []);
+  const site = S.site.value;
+  if (!site) return null;
+  return (
+    <form
+      class="naming"
+      onSubmit={(e) => {
+        e.preventDefault();
+        command({ k: 'found', ...site, name: name.value.trim() || 'Новый город' });
+      }}
+    >
+      <label class="field">
+        <span>Как назовём город?</span>
+        <input ref={input} value={name.value} maxLength={24} onInput={(e) => (name.value = e.currentTarget.value)} />
+      </label>
+      <div class="row">
+        <button class="btn main">Основать город</button>
+        <button type="button" class="btn" onClick={() => (S.site.value = null)}>Другое место</button>
+      </div>
+    </form>
+  );
+}
+
+/** Ссылка-приглашение. */
+export function Invite() {
+  const copied = useSignal(false);
+  const box = useRef<HTMLInputElement>(null);
+  const url = way.link(S.room.value);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      copied.value = true;
+    } catch {
+      // Во встроенном окне буфер бывает закрыт: выделяем, чтобы скопировали сами
+      box.current?.select();
+      copied.value = document.execCommand('copy');
+    }
+    setTimeout(() => (copied.value = false), 2500);
+  };
+  return (
+    <div class="invite">
+      <p>Отправьте ссылку другу: он сразу попадёт в этот город</p>
+      <div class="row">
+        <input ref={box} readOnly value={url} aria-label="Ссылка на город" onFocus={(e) => e.currentTarget.select()} />
+        <button class="btn main" onClick={copy}><Icon n={copied.value ? 'check' : 'link'} />{copied.value ? 'Скопировано' : 'Копировать'}</button>
+      </div>
+      {S.place.value === 'here' && (S.door.value === 'shut' ? <p class="warn">Сейчас друзья не войдут: нет связи со службой, которая соединяет игроков. Пробуем снова…</p>
+        : <p>{S.door.value === 'open' ? 'Город открыт для друзей, пока вы в игре' : 'Открываем город для друзей…'}</p>)}
+      {S.place.value === 'friend' && <p>Войти можно, пока в игре хозяин города</p>}
+      <p class="dim">Код комнаты: <b>{S.room.value}</b>. Играть могут до {MAX_PLAYERS} человек</p>
+    </div>
+  );
+}

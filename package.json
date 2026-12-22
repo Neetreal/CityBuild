@@ -1,0 +1,38 @@
+{
+  "name": "citybuild",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Кооперативный градостроительный симулятор в браузере",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server/index.ts",
+    "build": "vite build",
+    "start": "vite build && tsx src/server/index.ts --prod",
+    "dev:web": "vite --mode web --host",
+    "build:web": "vite build --mode web",
+    "preview:web": "vite preview --mode web --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/philosopher": "^5.3.1",
+    "@preact/signals": "^2.12.0",
+    "peerjs": "^1.5.5",
+    "preact": "^11.3.0",
+    "three": "^0.188.0",
+    "tsx": "^4.23.16",
+    "vite": "^8.4.5",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,297 @@
+// Большие окна: наука, торговля, склад, город, управление.
+import { way } from '#way';
+import { useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
+import { SPEEDS } from '../../shared/config';
+import { buyPrice, deal, sellPrice } from '../../shared/market';
+import type { TownView } from '../../shared/protocol';
+import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
+import { ERAS, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
+import { plural } from '../../shared/text';
+import { command, leaveRoom } from '../net';
+import * as S from '../store';
+import { Icon, ResPic, type IconName } from './icons';
+
+const num = (n: number) => (Math.round(n * 10) / 10).toString().replace('.', ',');
+
+export function Window({ title, icon, wide, onClose, children }: { title: string; icon: IconName; wide?: boolean; onClose: () => void; children: ComponentChildren }) {
+  return (
+    <section class={wide ? 'window wide' : 'window'} role="dialog" aria-label={title}>
+      <header>
+        <Icon n={icon} size={24} />
+        <h2>{title}</h2>
+        <button class="square" title="Закрыть (Esc)" onClick={onClose}><Icon n="close" /></button>
+      </header>
+      <div class="window-body">{children}</div>
+    </section>
+  );
+}
+
+export function Meter({ v, bad }: { v: number; bad?: boolean }) {
+  return <i class={bad ? 'bar bad' : 'bar'}><i style={`width:${Math.max(0, Math.min(100, v))}%`} /></i>;
+}
+
+const close = () => (S.panel.value = null);
+
+export function Panel() {
+  const t = S.town.value;
+  if (!t || !S.panel.value) return null;
+  switch (S.panel.value) {
+    case 'science': return <Science t={t} />;
+    case 'trade': return <Trade t={t} />;
+    case 'stock': return <StockList t={t} />;
+    case 'town': return <TownSheet t={t} />;
+  }
+}
+
+// --- Наука ---
+
+function Science({ t }: { t: TownView }) {
+  const era = eraOf(t.techs);
+  const left = t.research ? Math.max(0, TECH[t.research].cost - t.sci) : 0;
+  const all = TECHS.every((id) => t.techs.includes(id));
+  return (
+    <Window title="Наука" icon="science" wide onClose={close}>
+      {all ? <p class="lead">Изучено всё, что известно мастерам. Учителей можно отпустить на другую работу.</p> : <p class="lead">
+        Накоплено очков: <b>{t.sci}</b>. За сезон прибывает около <b>{t.sciRate}</b>: по два от каждого взрослого и больше от учителей.
+        {t.research && t.sciRate > 0 && <> До открытия примерно {num(left / t.sciRate)} сезона.</>}
+      </p>}
+      <div class="eras">
+        {ERAS.map((e, i) => {
+          const done = TECHS.filter((id) => TECH[id].era === i - 1 && t.techs.includes(id)).length;
+          return (
+            <section class={i > era ? 'era far' : 'era'}>
+              <h3>{e.name}</h3>
+              {i > era && <p class="dim">Нужно ещё {e.need - done} {plural(e.need - done, 'открытие', 'открытия', 'открытий')} из эпохи «{ERAS[i - 1].name}»</p>}
+              {TECHS.filter((id) => TECH[id].era === i).map((id) => <Tech id={id} t={t} />)}
+            </section>
+          );
+        })}
+      </div>
+    </Window>
+  );
+}
+
+function Tech({ id, t }: { id: TechId; t: TownView }) {
+  const d = TECH[id];
+  const done = t.techs.includes(id);
+  const now = t.research === id;
+  const can = canResearch(id, t.techs);
+  const lack = d.needs.filter((n) => !t.techs.includes(n));
+  return (
+    <button class={`tech${done ? ' done' : now ? ' now' : can ? '' : ' shut'}`} disabled={done || now || !can} onClick={() => command({ k: 'research', id })}>
+      <b>{d.name}</b>
+      <span>{d.desc}</span>
+      {done ? <small class="ok"><Icon n="check" size={16} />Изучено</small>
+        : now ? <><Meter v={(t.sci / d.cost) * 100} /><small>{Math.min(t.sci, d.cost)} из {d.cost}</small></>
+          : <small>{lack.length > 0 && <><Icon n="lock" size={14} />{lack.map((n) => TECH[n].name).join(', ')} · </>}{d.cost} {plural(d.cost, 'очко', 'очка', 'очков')}</small>}
+    </button>
+  );
+}
+
+// --- Торговля ---
+
+function Trade({ t }: { t: TownView }) {
+  void S.rev.value;
+  const lot = useSignal(10);
+  const g = S.game.now!;
+  const posts = [...g.buildings.values()].filter((b) => b.k === 'tradepost' && b.t === t.id);
+  const ready = posts.some((b) => b.done);
+  const traders = posts.reduce((n, b) => n + b.staff, 0);
+  const n = lot.value;
+  if (!ready) {
+    const known = t.techs.includes('trade');
+    return (
+      <Window title="Торговля" icon="trade" onClose={close}>
+        <p class="lead">
+          {posts.length ? 'Торговый пост ещё строится. Как только он откроется, здесь появятся цены.'
+            : known ? 'Чтобы торговать, постройте торговый пост. Торговцы продают излишки и привозят то, чего не хватает.'
+              : 'Сначала изучите торговые пути, потом постройте торговый пост.'}
+        </p>
+        {!posts.length && (
+          <button class="btn main" onClick={() => {
+            if (known) {
+              close();
+              S.setTool({ k: 'build', b: 'tradepost' });
+            } else S.panel.value = 'science';
+          }}>{known ? 'Построить торговый пост' : 'Открыть науку'}</button>
+        )}
+      </Window>
+    );
+  }
+  return (
+    <Window title="Торговля" icon="trade" wide onClose={close}>
+      <div class="trade-head">
+        {!traders ? <p class="warn">На торговом посту нет торговцев. Назначьте туда работников: каждый проводит 60 единиц за сезон.</p>
+          : !t.tradeLeft ? <p>Торговцы заняты до следующего сезона.</p>
+            : <p>В этом сезоне торговцы проведут ещё <b>{t.tradeLeft}</b> {plural(t.tradeLeft, 'единицу', 'единицы', 'единиц')}. Крупные сделки двигают цену, за сезон она успокаивается.</p>}
+        <div class="lots" role="group" aria-label="Размер сделки">
+          {[10, 25, 50].map((v) => <button class="chip" aria-pressed={n === v} onClick={() => (lot.value = v)}>по {v}</button>)}
+        </div>
+      </div>
+      <table class="ledger">
+        <thead><tr><th>Товар</th><th>На складе</th><th>Цена</th><th>Продать {n}</th><th>Купить {n}</th></tr></thead>
+        <tbody>
+          {RES.map((r) => {
+            const mult = g.market[r];
+            const sell = deal(r, mult, -n).gold;
+            const buy = -deal(r, mult, n).gold;
+            const cap = t.tradeLeft < n;
+            return (
+              <tr>
+                <th scope="row"><span><ResPic r={r} size={26} />{RESOURCES[r].name}</span></th>
+                <td>{t.res[r]}</td>
+                <td title={`Продажа ${num(sellPrice(r, mult))}, покупка ${num(buyPrice(r, mult))}`}>
+                  {num(RESOURCES[r].price * mult)}<i class={mult > 1.08 ? 'trend up' : mult < 0.92 ? 'trend down' : 'trend'} />
+                </td>
+                <td><button class="btn thin" disabled={cap || t.res[r] < n} onClick={() => command({ k: 'trade', r, n: -n })}>+{sell}<ResPic r="gold" size={18} /></button></td>
+                <td><button class="btn thin" disabled={cap || t.gold < buy || t.res[r] + n > t.cap} onClick={() => command({ k: 'trade', r, n })}>−{buy}<ResPic r="gold" size={18} /></button></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Window>
+  );
+}
+
+// --- Склад ---
+
+function StockList({ t }: { t: TownView }) {
+  const last = useSignal(false);
+  const made = last.value ? t.madePrev : t.made;
+  const used = last.value ? t.usedPrev : t.used;
+  return (
+    <Window title="Склад" icon="stock" wide onClose={close}>
+      <div class="trade-head">
+        <p>Каждого товара помещается по <b>{t.cap}</b>. Новый склад добавит ещё по 150.</p>
+        <div class="lots" role="group" aria-label="За какой год показать">
+          <button class="chip" aria-pressed={!last.value} onClick={() => (last.value = false)}>Этот год</button>
+          <button class="chip" aria-pressed={last.value} onClick={() => (last.value = true)}>Прошлый год</button>
+        </div>
+      </div>
+      <div class="stock-cols">
+        {RES_GROUPS.map((g) => (
+          <section>
+            <h3>{g.name}</h3>
+            <table class="ledger">
+              <thead><tr><th>Товар</th><th>Есть</th><th>Добыто</th><th>Ушло</th></tr></thead>
+              <tbody>
+                {RES.filter((r) => RESOURCES[r].group === g.id).map((r) => (
+                  <tr title={RESOURCES[r].from}>
+                    <th scope="row"><span><ResPic r={r} size={26} />{RESOURCES[r].name}</span></th>
+                    <td class={t.res[r] >= t.cap ? 'warn' : ''}>{t.res[r]}<Meter v={(t.res[r] / t.cap) * 100} /></td>
+                    <td>{made[r] ? `+${Math.round(made[r])}` : '·'}</td>
+                    <td>{used[r] ? `−${Math.round(used[r])}` : '·'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+// --- Город ---
+
+function TownSheet({ t }: { t: TownView }) {
+  const kids = t.pop - t.adults;
+  const food = FOODS.reduce((s, r) => s + t.res[r], 0);
+  const parts: [string, number, string][] = [
+    ['Еда', t.parts.food, t.variety < 3 ? `На столе ${t.variety || 'ни одного'} ${plural(t.variety, 'вид', 'вида', 'видов')} еды. Чем разнообразнее, тем лучше` : 'Стол сытный и разнообразный'],
+    ['Жильё', t.parts.home, t.homeless ? `Без дома: ${t.homeless}. Постройте ещё дома` : t.parts.home < 70 ? 'Керамика поднимет дома до 2-го уровня, сады сделают их приятнее' : 'Дома уютные'],
+    ['Тепло', t.parts.heat, t.parts.heat < 60 ? 'Нужны дома и запас дров или угля' : 'Никто не мёрзнет'],
+    ['Веселье', t.parts.fun, t.parts.fun < 50 ? 'Поможет трактир с запасом эля' : 'Жители отдыхают с удовольствием'],
+  ];
+  const settlers = t.beds <= t.pop ? 'Переселенцам негде жить: нужны новые дома.'
+    : food < t.pop * 3 ? `Переселенцы ждут, когда еды станет больше: нужно хотя бы ${t.pop * 3}.`
+      : t.happy < 45 ? 'Переселенцы придут, когда настроение поднимется до 45%.'
+        : 'С новым сезоном придут переселенцы (кроме зимы).';
+  return (
+    <Window title={t.name} icon="town" onClose={close}>
+      <h3>Настроение {t.happy}%</h3>
+      <dl class="moods">
+        {parts.map(([name, v, why]) => (
+          <div><dt>{name}</dt><dd><Meter v={v} bad={v < 40} /><b>{v}</b><small>{why}</small></dd></div>
+        ))}
+      </dl>
+      <h3>Жители</h3>
+      <p>{settlers}</p>
+      <dl class="facts">
+        <div><dt>Взрослых</dt><dd>{t.adults}</dd></div>
+        <div><dt>Детей</dt><dd>{kids}</dd></div>
+        <div><dt>Мест в домах</dt><dd>{t.beds}</dd></div>
+        <div><dt>Провинций</dt><dd>{t.provinces}</dd></div>
+        <div><dt>Инструментов хватает</dt><dd class={t.toolCover < 1 ? 'warn' : ''}>{Math.round(t.toolCover * 100)}%</dd></div>
+        <div><dt>Доход за сезон</dt><dd>{t.income}</dd></div>
+      </dl>
+      <h3>Свободные руки</h3>
+      <div class="stepper-row">
+        <p>Сейчас свободно: <b>{t.free}</b>. Они строят, носят, убирают урожай и собирают помеченное. Сколько людей не ставить на работу:</p>
+        <Stepper v={t.minFree} max={30} set={(n) => command({ k: 'minfree', n })} label="Держать свободными" />
+      </div>
+    </Window>
+  );
+}
+
+export function Stepper({ v, max, set, label }: { v: number; max: number; set: (n: number) => void; label: string }) {
+  return (
+    <div class="stepper" role="group" aria-label={label}>
+      <button class="square" disabled={v <= 0} aria-label="Меньше" onClick={() => set(v - 1)}><Icon n="minus" size={18} /></button>
+      <b>{v}</b>
+      <button class="square" disabled={v >= max} aria-label="Больше" onClick={() => set(v + 1)}><Icon n="plus" size={18} /></button>
+    </div>
+  );
+}
+
+// --- Управление ---
+
+const KEYS: [string, string][] = [
+  ['Левая кнопка', 'двигать карту, выбирать, строить'],
+  ['Правая кнопка', 'вращать камеру, коротко: отменить'],
+  ['Колесо', 'приблизить или отдалить'],
+  ['W A S D', 'двигать карту'],
+  ['Q E', 'вращать камеру'],
+  ['R', 'повернуть здание'],
+  ['Shift', 'ставить несколько одинаковых зданий'],
+  ['Alt + клик', 'показать место друзьям'],
+  ['Пробел', 'пауза'],
+  [`1 2 3`, `скорость ×${SPEEDS.slice(1).join(', ×')}`],
+  ['F G L X', 'дорога, сбор, земли, снос'],
+  ['B N T', 'стройка, наука, торговля'],
+  ['Enter', 'написать друзьям'],
+];
+
+export function Help() {
+  if (!S.help.value) return null;
+  const q = S.quality.value;
+  return (
+    <Window title="Управление" icon="menu" wide onClose={() => (S.help.value = false)}>
+      <div class="help-cols">
+      {!S.finger && <dl class="keys">{KEYS.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+      <div>
+      <h3>Графика</h3>
+      <div class="lots" role="group" aria-label="Качество графики">
+        {([['auto', 'Сама подстроится'], ['high', 'Красиво'], ['low', 'Быстро']] as const).map(([id, name]) => (
+          <button class="chip" aria-pressed={q === id} onClick={() => (S.quality.value = id)}>{name}</button>
+        ))}
+      </div>
+      <h3>Комната {S.room.value}</h3>
+      {S.place.value === 'server' && <p>Город сохраняется сам. Вернуться можно по той же ссылке или коду.</p>}
+      {S.place.value === 'here' && <p>Город сам сохраняется в этом браузере. Если удалить данные сайта, он пропадёт, поэтому иногда скачивайте копию.</p>}
+      {S.place.value === 'friend' && <p>Город хранится у хозяина. Вернуться можно по той же ссылке, пока он в игре.</p>}
+      <p class="dim">На телефоне один палец двигает карту, два приближают и вращают.</p>
+      <div class="row">
+        {S.place.value === 'here' && S.town.value && <button class="btn" onClick={() => void way.own?.download(S.room.value, S.town.value!.name)}>Скачать копию</button>}
+        <button class="btn" onClick={() => {
+          S.help.value = false;
+          leaveRoom();
+        }}>Выйти в меню</button>
+      </div>
+      </div>
+      </div>
+    </Window>
+  );
+}

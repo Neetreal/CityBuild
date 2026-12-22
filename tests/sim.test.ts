@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import { BUILDINGS, footprint, type Kind } from '../src/shared/buildings';
+import { claimError, idx, placementError } from '../src/shared/placement';
+import type { Command } from '../src/shared/protocol';
+import { RES, type Res } from '../src/shared/resources';
+import { run } from '../src/sim/commands';
+import { load, save } from '../src/sim/save';
+import { step } from '../src/sim/towns';
+import { bedsOf, foodTotal, type Town } from '../src/sim/world';
+import { Bot, World, settle } from './bot';
+
+const YEAR = 4800;
+
+function spotFor(w: World, t: Town, kind: Kind): [number, number] {
+  const hall = w.buildings.get(t.hall)!;
+  for (let r = 3; r < 30; r++) {
+    for (let y = hall.y - r; y <= hall.y + r; y++) {
+      for (let x = hall.x - r; x <= hall.x + r; x++) {
+        if (!placementError(w, kind, x, y, 0, t.id, w.regionAt(...w.door(hall)))) return [x, y];
+      }
+    }
+  }
+  throw new Error(`Нет места: ${kind}`);
+}
+
+/** Что записывают в выработку здания. У остальных — то, что стоит в рецепте. */
+const MAKES: Partial<Record<Kind, Res[]>> = {
+  gatherer: ['berries'], hunter: ['meat'], fisher: ['fish'], lumberjack: ['wood'], field: ['turnip', 'wheat'],
+  quarry: ['stone'], claypit: ['clay'], mine: ['ore', 'coal'],
+};
+
+/** Всё, что должно быть верно в любой момент игры. */
+function checkInvariants(w: World) {
+  const rsv = new Map<string, number>();
+  const plus = (k: string, n: number) => rsv.set(k, (rsv.get(k) ?? 0) + n);
+  for (const c of w.citizens.values()) {
+    if (c.work) expect(w.buildings.get(c.work)?.staff, `${c.name} на работе`).toContain(c.id);
+    if (c.home) expect(w.buildings.get(c.home)?.folk, `${c.name} дома`).toContain(c.id);
+    for (const v of [c.x, c.y, c.sat, c.heat, c.rest, c.fun, c.hp]) expect(Number.isFinite(v)).toBe(true);
+    expect(w.regionAt(c.x, c.y), `${c.name} на суше`).toBeGreaterThan(0);
+    for (const s of c.plan) {
+      if (s.k === 'take') plus(`town${c.town}:${s.r}`, s.n);
+      if (s.k === 'give') plus(`inc${s.b}:${s.r}`, s.n);
+      if (s.k === 'pull') plus(`out${s.b}:${s.r}`, s.n);
+      if (s.k === 'build') plus(`crew${s.b}`, 1);
+    }
+  }
+  for (const t of w.towns.values()) {
+    expect(t.gold).toBeGreaterThanOrEqual(0);
+    for (const r of RES) {
+      expect(t.res[r], `${t.name}: ${r}`).toBeGreaterThanOrEqual(0);
+      expect(t.rsv[r] ?? 0, `бронь ${r}`).toBe(rsv.get(`town${t.id}:${r}`) ?? 0);
+    }
+  }
+  const occupied = new Int32Array(w.bat.length);
+  for (const b of w.buildings.values()) {
+    for (const i of w.footTiles(b)) occupied[i] = b.id;
+    expect(b.staff.length).toBeLessThanOrEqual(BUILDINGS[b.kind].jobs);
+    if (b.kind === 'house') expect(b.folk.length).toBeLessThanOrEqual(bedsOf(b));
+    expect(new Set(b.staff).size).toBe(b.staff.length);
+    const makes = MAKES[b.kind] ?? Object.keys(BUILDINGS[b.kind].recipe?.out ?? {});
+    for (const r of Object.keys(b.made)) expect(makes, `${b.kind} не делает ${r}`).toContain(r);
+    expect(b.crew).toBe(rsv.get(`crew${b.id}`) ?? 0);
+    for (const r of RES) {
+      expect(b.in[r] ?? 0).toBeGreaterThanOrEqual(0);
+      expect(b.out[r] ?? 0).toBeGreaterThanOrEqual(0);
+      expect(b.inc[r] ?? 0, `в пути ${b.kind} ${r}`).toBe(rsv.get(`inc${b.id}:${r}`) ?? 0);
+      expect(b.outRsv[r] ?? 0).toBe(rsv.get(`out${b.id}:${r}`) ?? 0);
+    }
+  }
+  expect(occupied).toEqual(w.bat);
+}
+
+describe('стройка', () => {
+  it('жители привозят материалы и строят дом, древесина списывается ровно по цене', () => {
+    const w = new World('стройка');
+    const t = settle(w);
+    const [x, y] = spotFor(w, t, 'house');
+    const trees = w.footTiles({ kind: 'house', x, y, rot: 0 } as never).filter((i) => w.obj[i]).length;
+    const before = t.res.wood;
+    expect(run(w, t, { k: 'build', b: 'house', x, y, r: 0 }, 'тест')).toBeNull();
+    const house = [...w.buildings.values()].find((b) => b.kind === 'house')!;
+    for (let k = 0; k < 900 && !house.done; k++) step(w);
+    expect(house.done).toBe(true);
+    if (!trees) expect(before - t.res.wood).toBe(BUILDINGS.house.cost.wood);
+    for (let k = 0; k < 20; k++) step(w);
+    expect(house.folk.length).toBeGreaterThan(0);
+  });
+
+  it('снос стройки возвращает материалы, снос готового дома — половину', () => {
+    const w = new World('снос');
+    const t = settle(w);
+    const [x, y] = spotFor(w, t, 'warehouse');
+    run(w, t, { k: 'build', b: 'warehouse', x, y, r: 0 }, 'тест');
+    const b = [...w.buildings.values()].find((q) => q.kind === 'warehouse')!;
+    for (let k = 0; k < 2000 && !b.done; k++) step(w);
+    expect(b.done).toBe(true);
+    const wood = t.res.wood;
+    expect(run(w, t, { k: 'raze', id: b.id }, 'тест')).toBeNull();
+    expect(t.res.wood - wood).toBe(18);
+    checkInvariants(w);
+  });
+});
+
+describe('город живёт', () => {
+  it.each(['долина', 'предгорье', 'лукоморье'])('карта «%s»: бот проходит 5 зим и растёт', (seed) => {
+    const w = new World(seed);
+    const t = settle(w);
+    const bot = new Bot(w, t);
+    bot.play(YEAR * 5, () => {
+      checkInvariants(w);
+      w.ch.clear();
+    });
+    expect([...w.citizensOf(t.id)].length).toBeGreaterThan(20);
+    expect(t.techs.length).toBeGreaterThan(5);
+    expect(foodTotal(t)).toBeGreaterThan(0);
+  });
+
+  it('новые инструменты раздают сразу, а не со следующего сезона', () => {
+    const w = new World('инструменты');
+    const t = settle(w);
+    const bot = new Bot(w, t);
+    bot.play(YEAR, () => w.ch.clear());
+    t.res.tools = 0;
+    for (let k = 0; k < YEAR * 2 && t.toolCover === 1; k++) {
+      step(w);
+      t.res.tools = 0;
+    }
+    expect(t.toolCover).toBeLessThan(1);
+    t.res.tools = 20;
+    for (let k = 0; k < 20; k++) step(w);
+    expect(t.toolCover).toBe(1);
+    expect(t.res.tools).toBeLessThan(20);
+    checkInvariants(w);
+  });
+
+  it('осенью город предупреждает, чего не хватит на зиму, а с запасами молчит', () => {
+    const autumn = (wood: number, berries: number) => {
+      const w = new World('осень');
+      const t = settle(w);
+      const [x, y] = spotFor(w, t, 'house');
+      run(w, t, { k: 'build', b: 'house', x, y, r: 0 }, 'тест');
+      while (w.tick < YEAR / 2 - 1) {
+        step(w);
+        t.res.berries = 90;
+      }
+      t.res.wood = wood;
+      t.res.berries = berries;
+      w.ch.clear();
+      step(w);
+      return w.ch.log.map((l) => l.text).filter((s) => s.startsWith('На зиму'));
+    };
+    expect(autumn(500, 500)).toEqual([]);
+    expect(autumn(3, 500)).toEqual(['На зиму нужно около 10 дров, а есть 3']);
+    expect(autumn(3, 20)[0]).toMatch(/^На зиму нужно около \d+ еды и 10 дров, а есть \d+ и 3$/);
+  });
+
+  it('без еды и дров город вымирает: зима опасна', () => {
+    const w = new World('голод');
+    const t = settle(w);
+    for (const r of RES) t.res[r as Res] = 0;
+    for (let k = 0; k < YEAR; k++) step(w);
+    expect(w.citizens.size).toBeLessThan(5);
+  });
+});
+
+describe('команды', () => {
+  it('мусор по сети не ломает мир', () => {
+    const w = new World('мусор');
+    const t = settle(w);
+    const junk: unknown[] = [
+      { k: 'build', b: 'castle', x: 5, y: 5, r: 0 },
+      { k: 'build', b: 'constructor', x: 5, y: 5, r: 0 },
+      { k: 'build', b: 'house', x: 1.5, y: NaN, r: 0 },
+      { k: 'build', b: 'house', x: -40, y: 9999, r: 0 },
+      { k: 'build', b: 'house', x: 50, y: 50, r: 7 },
+      { k: 'build', b: 'townhall', x: 50, y: 50, r: 0 },
+      { k: 'road', tiles: [-1, 1e9, 'x', null, 2.5] },
+      { k: 'road', tiles: 'нет' },
+      { k: 'raze', id: t.hall },
+      { k: 'raze', id: 'x' },
+      { k: 'mark', x0: 0, y0: 0, x1: Infinity, y1: 3, what: 1, on: true },
+      { k: 'claim', p: -5 },
+      { k: 'claim', p: 1e6 },
+      { k: 'staff', id: 999, n: 3 },
+      { k: 'research', id: 'toString' },
+      { k: 'research', id: 'guilds' },
+      { k: 'trade', r: 'gold', n: 5 },
+      { k: 'trade', r: 'wood', n: 1e9 },
+      { k: 'trade', r: 'wood', n: 5 },
+      { k: 'minfree', n: 'много' },
+      { k: 'nonsense' },
+    ];
+    for (const c of junk) expect(run(w, t, c as Command, 'тест'), JSON.stringify(c)).toBeTypeOf('string');
+    checkInvariants(w);
+  });
+
+  it('продажа приносит меньше, чем стоит покупка, и роняет цену', () => {
+    const w = new World('рынок');
+    const t = settle(w);
+    const bot = new Bot(w, t);
+    bot.play(YEAR * 3);
+    const post = [...w.buildingsOf(t.id)].find((b) => b.kind === 'tradepost' && b.done && b.staff.length);
+    expect(post, 'бот построил торговый пост').toBeTruthy();
+    t.traded = 0;
+    t.gold = 1000;
+    t.res.wood = 100;
+    w.market.wood = 1;
+    expect(run(w, t, { k: 'trade', r: 'wood', n: -50 }, 'тест')).toBeNull();
+    expect(w.market.wood).toBeLessThan(1);
+    const earned = t.gold - 1000;
+    t.traded = 0;
+    expect(run(w, t, { k: 'trade', r: 'wood', n: 50 }, 'тест')).toBeNull();
+    expect(t.gold).toBeLessThan(1000);
+    expect(earned).toBeGreaterThan(0);
+  });
+});
+
+describe('сохранение', () => {
+  it('после загрузки мир идёт точно так же, как без неё', () => {
+    const a = new World('память');
+    const ta = settle(a);
+    const bot = new Bot(a, ta);
+    bot.play(YEAR * 1.6);
+    const b = load(JSON.parse(JSON.stringify(save(a))));
+    checkInvariants(b);
+    const botB = new Bot(b, b.towns.get(ta.id)!);
+    bot.play(1500);
+    botB.play(1500);
+    expect(save(b)).toEqual(save(a));
+  });
+});
+
+describe('несколько городов на карте', () => {
+  it('у каждого своя земля, склад и жители; чужое трогать нельзя', () => {
+    const w = new World('соседи');
+    const a = settle(w, 0, 'Верхний');
+    const b = settle(w, 1, 'Нижний');
+    expect(a.id).not.toBe(b.id);
+    const hallB = w.buildings.get(b.hall)!;
+    expect(run(w, a, { k: 'raze', id: hallB.id }, 'тест')).toBeTruthy();
+    expect(run(w, a, { k: 'build', b: 'house', x: hallB.x + 6, y: hallB.y, r: 0 }, 'тест')).toBeTruthy();
+    const provB = w.map.province[idx(hallB.x, hallB.y)];
+    expect(claimError(w, provB, a.id)).toBeTruthy();
+
+    const bots = [new Bot(w, a), new Bot(w, b)];
+    for (let k = 0; k < YEAR * 3; k++) {
+      step(w);
+      if (w.tick % 50 === 0) for (const bot of bots) bot.think();
+      if (w.tick % 1200 === 0) checkInvariants(w);
+    }
+    for (const t of [a, b]) {
+      expect([...w.citizensOf(t.id)].length, t.name).toBeGreaterThan(12);
+      for (const q of w.buildingsOf(t.id)) {
+        const [fw, fh] = footprint(q.kind, q.rot);
+        for (let y = q.y; y < q.y + fh; y++) {
+          for (let x = q.x; x < q.x + fw; x++) expect(w.provOwner[w.map.province[idx(x, y)]]).toBe(t.id);
+        }
+      }
+    }
+  });
+});
