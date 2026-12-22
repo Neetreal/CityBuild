@@ -40,6 +40,12 @@ export const failure = signal('');
 export const place = signal<'server' | 'here' | 'friend'>('server');
 /** Могут ли друзья войти в город, открытый в этом браузере. wait — ещё выясняем. */
 export const door = signal<'wait' | 'open' | 'shut'>('wait');
+/** Что сейчас происходит, пока мы соединяемся с городом друга. */
+export const step = signal('');
+/** Почему не соединились: подробности, которые друг может переслать хозяину. Пусто — всё хорошо. */
+export const report = signal('');
+/** Прямого пути к хозяину нет, игра идёт через посредника. */
+export const relayed = signal(false);
 /** Браузер не даёт сохранить город. */
 export const unsaved = signal(false);
 export const room = signal('');

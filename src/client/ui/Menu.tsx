@@ -1,6 +1,7 @@
 // Начальный экран: имя, цвет, новый город или вход к друзьям.
 import { way } from '#way';
 import { useSignal, useSignalEffect } from '@preact/signals';
+import type { RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { MAX_PLAYERS, PLAYER_COLORS } from '../../shared/config';
 import type { RoomInfo } from '../../shared/protocol';
@@ -150,10 +151,11 @@ export function Menu() {
         {missing && !missing.wait && !S.failure.value && <p class="menu-error">{missing.why}</p>}
         {waiting && (
           <div class="menu-invite" aria-live="polite">
-            <p>{missing?.why ?? `Ищем город ${invite}…`}</p>
+            <p>{S.step.value || (missing?.why ?? `Ищем город ${invite}…`)}</p>
             <button type="button" class="btn big" disabled>Войти к друзьям</button>
           </div>
         )}
+        {S.report.value && (S.failure.value || missing) && <Report />}
         {boxes.map(({ room, mine }, i) => (
           <div class="menu-invite" key={room.code}>
             <p>{about(room, mine)}</p>
@@ -246,32 +248,53 @@ export function Naming() {
   );
 }
 
-/** Ссылка-приглашение. */
-export function Invite() {
+/** Кнопка «Копировать»: копирует текст и ненадолго сообщает об этом. */
+function useCopy(text: string) {
   const copied = useSignal(false);
-  const box = useRef<HTMLInputElement>(null);
-  const url = way.link(S.room.value);
+  const box = useRef<HTMLElement>(null);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text);
       copied.value = true;
     } catch {
       // Во встроенном окне буфер бывает закрыт: выделяем, чтобы скопировали сами
-      box.current?.select();
+      const el = box.current;
+      if (el instanceof HTMLInputElement) el.select();
+      else if (el) getSelection()?.selectAllChildren(el);
       copied.value = document.execCommand('copy');
     }
     setTimeout(() => (copied.value = false), 2500);
   };
+  return { copied: copied.value, box, copy };
+}
+
+/** Почему не вышло соединиться. Друг пересылает это хозяину: сам он причину вряд ли поймёт. */
+function Report() {
+  const { copied, box, copy } = useCopy(S.report.value);
+  return (
+    <details class="menu-report">
+      <summary>Подробности о связи</summary>
+      <p ref={box as RefObject<HTMLParagraphElement>}>{S.report.value}</p>
+      <button type="button" onClick={copy}>{copied ? 'Скопировано' : 'Скопировать'}</button>
+    </details>
+  );
+}
+
+/** Ссылка-приглашение. */
+export function Invite() {
+  const url = way.link(S.room.value);
+  const { copied, box, copy } = useCopy(url);
   return (
     <div class="invite">
       <p>Отправьте ссылку другу: он сразу попадёт в этот город</p>
       <div class="row">
-        <input ref={box} readOnly value={url} aria-label="Ссылка на город" onFocus={(e) => e.currentTarget.select()} />
-        <button class="btn main" onClick={copy}><Icon n={copied.value ? 'check' : 'link'} />{copied.value ? 'Скопировано' : 'Копировать'}</button>
+        <input ref={box as RefObject<HTMLInputElement>} readOnly value={url} aria-label="Ссылка на город" onFocus={(e) => e.currentTarget.select()} />
+        <button class="btn main" onClick={copy}><Icon n={copied ? 'check' : 'link'} />{copied ? 'Скопировано' : 'Копировать'}</button>
       </div>
-      {S.place.value === 'here' && (S.door.value === 'shut' ? <p class="warn">Сейчас друзья не войдут: нет связи со службой, которая соединяет игроков. Пробуем снова…</p>
+      {S.place.value === 'here' && (S.door.value === 'shut' ? <p class="warn">Сейчас друзья не войдут: не отвечает ни одна из служб, через которые игроки находят друг друга. Пробуем снова…</p>
         : <p>{S.door.value === 'open' ? 'Город открыт для друзей, пока вы в игре' : 'Открываем город для друзей…'}</p>)}
       {S.place.value === 'friend' && <p>Войти можно, пока в игре хозяин города</p>}
+      {S.place.value === 'friend' && S.relayed.value && <p>Прямого пути к хозяину нет, игра идёт через посредника: ответы чуть запаздывают</p>}
       <p class="dim">Код комнаты: <b>{S.room.value}</b>. Играть могут до {MAX_PLAYERS} человек</p>
     </div>
   );
