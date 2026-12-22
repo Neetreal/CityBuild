@@ -1,0 +1,222 @@
+// Всё, что ходит по сети между сервером и клиентом.
+import type { Kind } from './buildings';
+import type { Res, ResMap } from './resources';
+import type { TechId } from './tech';
+
+export type Crop = 'turnip' | 'wheat';
+
+/** Точка пути: x, y и момент прибытия в шагах симуляции. */
+export type Way = [x: number, y: number, t: number];
+
+export type Act =
+  | 'idle' | 'walk' | 'cut' | 'pick' | 'dig' | 'fish' | 'hunt' | 'plant' | 'sow' | 'reap'
+  | 'haul' | 'build' | 'craft' | 'teach' | 'serve' | 'trade' | 'eat' | 'rest' | 'warm' | 'fun' | 'arrive';
+
+/** Почему здание не работает. */
+export type Status = 'ok' | 'nostaff' | 'noinput' | 'full' | 'notarget' | 'season' | 'noale';
+
+export interface BuildingView {
+  id: number;
+  k: Kind;
+  t: number;
+  x: number;
+  y: number;
+  r: number;
+  done: boolean;
+  /** Готовность стройки, 0..1. */
+  p: number;
+  got: ResMap;
+  lvl: number;
+  want: number;
+  staff: number;
+  folk: number;
+  in: ResMap;
+  out: ResMap;
+  st: Status;
+  prio: boolean;
+  /** Дом натоплен. */
+  warm: boolean;
+  charm: number;
+  crop?: Crop;
+  /** Рост каждой грядки, символы 0..5: пусто … созрело. */
+  plots?: string;
+  /** Произведено за этот и прошлый год. */
+  made: ResMap;
+  madePrev: ResMap;
+}
+
+export interface CitizenView {
+  id: number;
+  t: number;
+  n: string;
+  f: boolean;
+  born: number;
+  h: number;
+  w: number;
+}
+
+export interface MoveView {
+  id: number;
+  /** Момент, с которого действует это состояние. */
+  t: number;
+  x: number;
+  y: number;
+  p?: Way[];
+  /** Внутри какого здания (0 — на улице). */
+  in: number;
+  c?: Res;
+  a: Act;
+}
+
+export interface HappyParts {
+  food: number;
+  home: number;
+  heat: number;
+  fun: number;
+}
+
+export interface TownView {
+  id: number;
+  name: string;
+  color: string;
+  res: Record<Res, number>;
+  cap: number;
+  gold: number;
+  income: number;
+  sci: number;
+  sciRate: number;
+  techs: TechId[];
+  research: TechId | null;
+  pop: number;
+  adults: number;
+  free: number;
+  minFree: number;
+  beds: number;
+  homeless: number;
+  happy: number;
+  parts: HappyParts;
+  variety: number;
+  toolCover: number;
+  tradeLeft: number;
+  provinces: number;
+  quest: number;
+  questNow: number;
+  made: ResMap;
+  used: ResMap;
+  madePrev: ResMap;
+  usedPrev: ResMap;
+}
+
+export interface LogEntry {
+  town: number;
+  kind: 'info' | 'good' | 'bad' | 'build';
+  text: string;
+  x?: number;
+  y?: number;
+}
+
+export interface PlayerView {
+  id: number;
+  name: string;
+  color: string;
+  town: number;
+  online: boolean;
+}
+
+export interface CitizenDetail {
+  id: number;
+  sat: number;
+  heat: number;
+  rest: number;
+  fun: number;
+  hp: number;
+  happy: number;
+}
+
+// --- Команды игрока ---
+
+export type Command =
+  | { k: 'found'; x: number; y: number; r: number; name: string }
+  | { k: 'build'; b: Kind; x: number; y: number; r: number }
+  | { k: 'road'; tiles: number[] }
+  | { k: 'raze'; id: number }
+  | { k: 'unroad'; tiles: number[] }
+  | { k: 'mark'; x0: number; y0: number; x1: number; y1: number; what: number; on: boolean }
+  | { k: 'claim'; p: number }
+  | { k: 'staff'; id: number; n: number }
+  | { k: 'prio'; id: number; on: boolean }
+  | { k: 'crop'; id: number; c: Crop }
+  | { k: 'research'; id: TechId }
+  | { k: 'trade'; r: Res; n: number }
+  | { k: 'minfree'; n: number };
+
+/** Биты для команды mark. */
+export const MARK_TREES = 1;
+export const MARK_STONE = 2;
+export const MARK_BERRIES = 4;
+
+/** Кто подключается. Ключ (token) возвращает игрока на его место после обрыва связи. */
+export interface Hello {
+  name: string;
+  color: string;
+  token: string;
+  /** Ключ принадлежит именно этой вкладке, старое соединение можно вытеснить. */
+  own: boolean;
+}
+
+export type ClientMsg =
+  | ({ k: 'create'; seed?: string } & Hello)
+  | ({ k: 'join'; room: string } & Hello)
+  | { k: 'cmd'; c: Command }
+  | { k: 'speed'; v: number }
+  | { k: 'chat'; text: string }
+  | { k: 'ping'; x: number; y: number }
+  | { k: 'cursor'; x: number; y: number; tool: string | null; r: number }
+  | { k: 'inspect'; id: number };
+
+export interface Snapshot {
+  tick: number;
+  obj: string;
+  amt: string;
+  road: string;
+  mark: string;
+  prov: number[];
+  buildings: BuildingView[];
+  citizens: CitizenView[];
+  moves: MoveView[];
+  towns: TownView[];
+  market: Record<Res, number>;
+}
+
+export type ServerMsg =
+  | { k: 'welcome'; you: number; token: string; room: string; seed: string; speed: number; players: PlayerView[]; snap: Snapshot; chat: ChatLine[] }
+  | {
+      k: 'delta';
+      tick: number;
+      /** Подряд: клетка, объект, количество, дорога, пометка. */
+      tiles?: number[];
+      b?: BuildingView[];
+      bx?: number[];
+      c?: CitizenView[];
+      cx?: number[];
+      m?: MoveView[];
+      towns?: TownView[];
+      prov?: number[];
+      market?: Record<Res, number>;
+      log?: LogEntry[];
+    }
+  | { k: 'speed'; v: number; by: string }
+  | { k: 'players'; list: PlayerView[] }
+  | ({ k: 'chat' } & ChatLine)
+  | { k: 'ping'; id: number; x: number; y: number }
+  | { k: 'cursor'; id: number; x: number; y: number; tool: string | null; r: number }
+  | { k: 'reject'; text: string }
+  /** Войти не удалось или соединение вытеснено: переподключаться не нужно. */
+  | { k: 'fail'; text: string }
+  | { k: 'detail'; d: CitizenDetail };
+
+export interface ChatLine {
+  from: string;
+  color: string;
+  text: string;
+}

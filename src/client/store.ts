@@ -1,0 +1,102 @@
+// Общее состояние клиента для интерфейса. Сам мир живёт в Game, здесь только то, что показывают панели.
+import { computed, signal } from '@preact/signals';
+import type { Kind } from '../shared/buildings';
+import type { ChatLine, CitizenDetail, LogEntry, PlayerView, TownView } from '../shared/protocol';
+import { PLAYER_COLORS } from '../shared/config';
+import type { Game } from './game';
+
+export type Tool =
+  | { k: 'look' }
+  | { k: 'found' }
+  | { k: 'build'; b: Kind }
+  | { k: 'road' }
+  | { k: 'mark' }
+  | { k: 'land' }
+  | { k: 'raze' };
+
+export type Panel = 'science' | 'trade' | 'stock' | 'town' | null;
+
+/** Настройки и имя помним между визитами. Во встроенных окнах хранилище бывает закрыто. */
+export const memory = {
+  get(key: string, store: 'local' | 'tab' = 'local'): string {
+    try {
+      return (store === 'tab' ? sessionStorage : localStorage).getItem(`cb:${key}`) ?? '';
+    } catch {
+      return '';
+    }
+  },
+  set(key: string, v: string, store: 'local' | 'tab' = 'local') {
+    try {
+      (store === 'tab' ? sessionStorage : localStorage).setItem(`cb:${key}`, v);
+    } catch {
+      // Не страшно: просто спросим имя ещё раз
+    }
+  },
+};
+
+export const link = signal<'menu' | 'connecting' | 'playing' | 'lost'>('menu');
+export const failure = signal('');
+export const room = signal('');
+export const me = signal(0);
+export const players = signal<PlayerView[]>([]);
+export const speed = signal(1);
+/** Время мира, обновляется несколько раз в секунду. */
+export const tick = signal(0);
+export const town = signal<TownView | null>(null);
+/** Растёт, когда меняются здания или жители: панели перечитывают Game. */
+export const rev = signal(0);
+
+export const game: { now: Game | null } = { now: null };
+
+export const tool = signal<Tool>({ k: 'look' });
+export const rot = signal(0);
+export const shelf = signal<string | null>(null);
+export const panel = signal<Panel>(null);
+export const selected = signal<{ k: 'b' | 'c'; id: number } | null>(null);
+export const detail = signal<CitizenDetail | null>(null);
+/** Что собирать инструментом «Сбор»: биты MARK_*. */
+export const markWhat = signal(1);
+export const markOff = signal(false);
+/** Место, выбранное под ратушу: ждём название. */
+export const site = signal<{ x: number; y: number; r: number } | null>(null);
+export const tip = signal<{ x: number; y: number; lines: string[]; bad: boolean } | null>(null);
+export const help = signal(false);
+/** Основное управление пальцем: подсказки не должны говорить про мышь и клавиши. */
+export const finger = matchMedia('(pointer: coarse)').matches;
+export const quality = signal<'auto' | 'high' | 'low'>((memory.get('quality') as 'auto') || 'auto');
+
+export interface Line {
+  id: number;
+  at: number;
+  chat?: ChatLine;
+  log?: LogEntry;
+}
+export const feed = signal<Line[]>([]);
+export const toasts = signal<{ id: number; text: string }[]>([]);
+export const chatOpen = signal(false);
+
+let seq = 1;
+export function addLine(l: Omit<Line, 'id' | 'at'>, fresh = true) {
+  feed.value = [...feed.value.slice(-79), { ...l, id: seq++, at: fresh ? Date.now() : 0 }];
+}
+
+export function toast(text: string) {
+  const same = toasts.value.find((t) => t.text === text);
+  if (same) return;
+  const id = seq++;
+  toasts.value = [...toasts.value.slice(-2), { id, text }];
+  setTimeout(() => (toasts.value = toasts.value.filter((t) => t.id !== id)), 3200);
+}
+
+export const online = computed(() => players.value.filter((p) => p.online));
+export const self = computed(() => players.value.find((p) => p.id === me.value));
+
+export const myName = signal(memory.get('name'));
+export const myColor = signal(memory.get('color') || PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)]);
+
+export function setTool(t: Tool) {
+  tool.value = t;
+  tip.value = null;
+  if (t.k !== 'look') selected.value = null;
+  if (t.k !== 'build') shelf.value = null;
+}

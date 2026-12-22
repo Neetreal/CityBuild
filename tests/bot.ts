@@ -1,0 +1,142 @@
+// Простой игрок-бот: проверяет, что экономика сходится и город переживает зимы.
+import { BUILDINGS, footprint, type Kind } from '../src/shared/buildings';
+import { claimCost, claimError, countTargets, hallSite, idx, placementError, roadLine } from '../src/shared/placement';
+import { canResearch, type TechId } from '../src/shared/tech';
+import { run, ownedProvinces } from '../src/sim/commands';
+import { foundTown, step } from '../src/sim/towns';
+import { bedsOf, foodTotal, type Town, World } from '../src/sim/world';
+
+const ORDER: TechId[] = [
+  'farming', 'forestry', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'gardens',
+  'metallurgy', 'rotation', 'architecture', 'saws', 'guilds',
+];
+
+export function settle(w: World, k = 0, name = 'Ботоград'): Town {
+  const at = hallSite(w, w.map.starts[k]);
+  const t = at && foundTown(w, name, '#c8452f', at.x, at.y, 0);
+  if (!t || typeof t === 'string') throw new Error('Негде основать город');
+  return t;
+}
+
+export class Bot {
+  constructor(readonly w: World, readonly t: Town) {}
+
+  private count(k: Kind, done = false) {
+    let n = 0;
+    for (const b of this.w.buildingsOf(this.t.id)) if (b.kind === k && (!done || b.done)) n++;
+    return n;
+  }
+
+  private place(kind: Kind): boolean {
+    const { w, t } = this;
+    const def = BUILDINGS[kind];
+    if (def.tech && !t.techs.includes(def.tech)) return false;
+    const cost = def.cost;
+    if ((cost.stone ?? 0) > t.res.stone + 10 || (cost.wood ?? 0) > t.res.wood + 20 || (def.gold ?? 0) > t.gold) return false;
+    const hall = w.buildings.get(t.hall)!;
+    const home = w.regionAt(...w.door(hall));
+    let best: [number, number] | null = null;
+    let bs = -Infinity;
+    const R = 26;
+    for (let y = hall.y - R; y <= hall.y + R; y++) {
+      for (let x = hall.x - R; x <= hall.x + R; x++) {
+        if (placementError(w, kind, x, y, 0, t.id, home)) continue;
+        const [bw, bh] = footprint(kind, 0);
+        let near = 0;
+        for (let yy = y - 1; yy <= y + bh; yy++) for (let xx = x - 1; xx <= x + bw; xx++) if (w.bat[idx(xx, yy)]) near++;
+        if (near && kind !== 'field') continue;
+        const d = Math.hypot(x - hall.x - 1, y - hall.y - 1);
+        let s = -d;
+        if (def.radius && kind !== 'garden') s += Math.min(countTargets(w, kind, x, y, 0), kind === 'hunter' ? 120 : 40) * (kind === 'hunter' ? 0.2 : 0.7);
+        if (kind === 'field') s += w.map.fertility[idx(x + 2, y + 2)] * 25;
+        if (kind === 'house') s -= Math.max(0, 6 - d) * 2;
+        if (s > bs) {
+          bs = s;
+          best = [x, y];
+        }
+      }
+    }
+    return !!best && run(w, t, { k: 'build', b: kind, x: best[0], y: best[1], r: 0 }, 'Бот') === null;
+  }
+
+  think() {
+    const { w, t } = this;
+    if (!t.research) {
+      const next = ORDER.find((id) => canResearch(id, t.techs));
+      if (next) run(w, t, { k: 'research', id: next }, 'Бот');
+    }
+    const hall = w.buildings.get(t.hall)!;
+    const pop = [...w.citizensOf(t.id)].length;
+    const sites = [...w.buildingsOf(t.id)].filter((b) => !b.done).length;
+    if (sites >= 3) return;
+    const beds = [...w.buildingsOf(t.id)].reduce((n, b) => n + bedsOf(b), 0) + (this.count('house') - this.count('house', true)) * 5;
+    if (t.res.wood < 60) run(w, t, { k: 'mark', x0: hall.x - 9, y0: hall.y - 9, x1: hall.x + 12, y1: hall.y + 12, what: 1, on: true }, 'Бот');
+    if (t.res.stone < 30 && !this.count('quarry')) run(w, t, { k: 'mark', x0: hall.x - 24, y0: hall.y - 24, x1: hall.x + 24, y1: hall.y + 24, what: 2, on: true }, 'Бот');
+
+    // Запас еды: сколько единиц на жителя (в год он съедает около 18)
+    const food = foodTotal(t) / Math.max(1, pop);
+    const foodSite = [...w.buildingsOf(t.id)].some((b) => !b.done && ['gatherer', 'fisher', 'hunter', 'field'].includes(b.kind));
+    if (food < 5) {
+      for (const r of ['stone', 'pottery', 'clay', 'wood'] as const) if (t.res[r] > 90) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');
+      for (const r of ['turnip', 'fish'] as const) if (t.gold > 80) run(w, t, { k: 'trade', r, n: 25 }, 'Бот');
+    }
+    const want = (k: Kind, n: number) => this.count(k) < n && this.place(k);
+    if (want('gatherer', 1)) return;
+    if (want('lumberjack', 1)) return;
+    if (want('house', 2)) return;
+    if (food < 14 && !foodSite) {
+      if (this.place(t.techs.includes('farming') && this.count('field') < pop / 6 ? 'field' : 'fisher')) return;
+      if (this.count('gatherer') < 3 && this.place('gatherer')) return;
+      if (this.place('hunter')) return;
+    }
+    if (pop > 14 && want('quarry', 1)) return;
+    if (beds < pop + 3 && this.place('house')) return;
+    if (want('warehouse', Math.floor(pop / 16))) return;
+    if (want('lumberjack', 1 + Math.floor(pop / 14))) return;
+    if (want('forester', Math.floor(pop / 20))) return;
+    if (pop > 18 && want('claypit', 1)) return;
+    if (pop > 18 && want('potter', 1)) return;
+    if (pop > 22 && want('tradepost', 1)) return;
+    if (pop > 22 && want('mill', 1)) return;
+    if (pop > 22 && want('bakery', 1)) return;
+    if (pop > 26 && want('brewery', 1)) return;
+    if (pop > 26 && want('tavern', 1)) return;
+    if (pop > 26 && want('school', 1)) return;
+    if (pop > 34 && want('mine', 1)) return;
+    if (pop > 34 && want('smelter', 1)) return;
+    if (pop > 34 && want('smithy', 1)) return;
+    if (want('garden', Math.floor(pop / 15))) return;
+    let k = 0;
+    for (const b of w.buildingsOf(t.id)) if (b.kind === 'field' && t.techs.includes('milling')) run(w, t, { k: 'crop', id: b.id, c: k++ % 2 ? 'turnip' : 'wheat' }, 'Бот');
+    // Излишки продаём, инструменты докупаем
+    for (const r of ['wood', 'pottery', 'stone', 'fish', 'turnip'] as const) {
+      if (t.res[r] > 160) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');
+    }
+    if (t.res.tools < 4 && t.gold > 150) run(w, t, { k: 'trade', r: 'tools', n: 5 }, 'Бот');
+    const cost = claimCost(ownedProvinces(w, t));
+    if (t.gold > cost + 120) {
+      const p = w.map.provinces
+        .filter((q) => !claimError(w, q.id, t.id) && q.land > 50)
+        .sort((a, b) => Math.hypot(a.x - hall.x, a.y - hall.y) - Math.hypot(b.x - hall.x, b.y - hall.y))[0];
+      if (p) run(w, t, { k: 'claim', p: p.id }, 'Бот');
+    }
+    // Дорога от ратуши к случайному зданию
+    if (t.gold > 250) {
+      const all = [...w.buildingsOf(t.id)];
+      const b = all[Math.floor((w.tick / 50) % all.length)];
+      const [ax, ay] = w.door(hall);
+      const [bx, by] = w.door(b);
+      run(w, t, { k: 'road', tiles: roadLine(ax, ay + 1, bx, by + 1) }, 'Бот');
+    }
+  }
+
+  play(ticks: number, onSeason?: (tick: number) => void) {
+    for (let k = 0; k < ticks; k++) {
+      step(this.w);
+      if (this.w.tick % 50 === 0) this.think();
+      if (onSeason && this.w.tick % 1200 === 1199) onSeason(this.w.tick);
+    }
+  }
+}
+
+export { foodTotal, World };
