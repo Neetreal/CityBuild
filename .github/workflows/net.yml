@@ -1,0 +1,21 @@
+# Временная проверка служб на настоящем интернете. В main не попадёт.
+name: Проба сети
+on:
+  push:
+    branches: [arena/a5d16bb8-citybuild]
+    paths: ['.github/net/**', '.github/workflows/net.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm i --no-save @noble/secp256k1 playwright-core
+      - run: npx tsx .github/net/probe.ts
