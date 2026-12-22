@@ -198,11 +198,14 @@ function needs(w: World, c: Citizen): boolean {
   else if (at?.kind === 'townhall') c.heat = Math.min(75, Math.max(c.heat, c.heat + 9));
   else if (!at) c.heat = Math.max(0, c.heat - (COLD_AT - T) * 0.13);
 
+  const town = w.towns.get(c.town)!;
+  // Проголодался посреди долгого дела: бросает его и идёт есть. Без этого рыбалка
+  // или дальняя доставка доводят его до нуля, хотя в складе еда есть
+  if (c.sat < 40 && c.goal !== 'eat' && FOODS.some((f) => town.res[f] >= 1)) abort(w, c);
+
   if (c.sat <= 0) c.hp -= 2.2;
   if (c.heat <= 0) c.hp -= 3;
   if (c.sat > 15 && c.heat > 15) c.hp = Math.min(100, c.hp + 1);
-
-  const town = w.towns.get(c.town)!;
   if (c.hp <= 0) {
     const cause = c.sat <= 0 ? 'от голода' : 'от холода';
     w.log(town, 'bad', `${c.name} ${c.female ? 'умерла' : 'умер'} ${cause}`, c);
@@ -267,7 +270,8 @@ function manage(w: World, t: Town) {
 
   if (people.length && foodTotal(t) < people.length) w.warn(t, 'food', 'Еда почти кончилась');
   else if (people.length && foodTotal(t) < people.length * 2.1) w.warn(t, 'lowfood', 'Еды осталось на полсезона');
-  if (people.filter((c) => c.sat <= 0).length > people.length * 0.1) w.warn(t, 'hunger', 'Жители голодают');
+  if (people.filter((c) => c.sat <= 0).length > people.length * 0.1)
+    w.warn(t, 'hunger', foodTotal(t) >= people.length * 2.1 ? 'Жители голодают, хотя еда в складе есть' : 'Жители голодают');
 }
 
 export function questProgress(w: World, t: Town): number {
