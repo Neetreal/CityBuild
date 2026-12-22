@@ -2,7 +2,7 @@
 // там же сохраняется, а друзья соединяются с этим браузером напрямую.
 import * as S from '../client/store';
 import type { Card, Ears, Seen, Way, Wire } from '../client/way';
-import { isCode, newToken } from '../room/code';
+import { isCode } from '../room/code';
 import type { ServerMsg } from '../shared/protocol';
 import type { FromHost, Taken, ToHost } from './host';
 import { absent, beat, callHost, openDoor, type Teller } from './peers';
@@ -105,9 +105,6 @@ let door: { code: string; close: () => void } | null = null;
 function open(code: string) {
   if (door?.code === code) return;
   door?.close();
-  // Один и тот же ключ у службы: после перезагрузки страницы она сразу узнаёт хозяина
-  const key = S.memory.get('door') || newToken();
-  S.memory.set('door', key);
   const greet = (guest: Wire): Ears => {
     const id = ++seq;
     lines.set(id, { text: guest.send, close: guest.close });
@@ -119,7 +116,7 @@ function open(code: string) {
       },
     };
   };
-  door = { code, close: openDoor(code, key, greet, (v) => (S.door.value = v ? 'open' : 'shut')) };
+  door = { code, close: openDoor(code, greet, (v) => (S.door.value = v ? 'open' : 'shut')) };
 }
 
 function shut() {

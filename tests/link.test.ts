@@ -205,7 +205,7 @@ const hub = vi.hoisted(() => ({
 vi.mock('../src/web/post', () => ({
   canCarry: (via: number) => via > 0,
   nameOf: (via: number) => `служба ${via}`,
-  openPost(box: string, _: string, on: { up(via: number): void; hear(note: Uint8Array<ArrayBuffer>, via: number): void }) {
+  openPost(box: string, on: { up(via: number): void; hear(note: Uint8Array<ArrayBuffer>, via: number): void }) {
     const works = hub.works;
     let live: number[] = [];
     const hear = (note: Uint8Array<ArrayBuffer>, via: number) => live.includes(via) && on.hear(note, via);
@@ -287,7 +287,7 @@ describe('друг, которого не пускают напрямую', () =
         },
       };
     };
-    const shut = peers.openDoor(room, 'ключ', greet, (v) => seen.push(v));
+    const shut = peers.openDoor(room, greet, (v) => seen.push(v));
     return { room, mine, seen, left, shut, stop: () => host.handle({ k: 'close', id: 1 }) };
   }
 

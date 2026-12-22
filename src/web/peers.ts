@@ -9,7 +9,7 @@ import { canCarry, nameOf, openPost, type Post } from './post';
 import { HELLO, newKeys, placeOf, senderOf, type Keys, type Secret } from './seal';
 
 /** Сколько ждать хоть одну службу, мс. */
-const FOR_POST = 12_000;
+const FOR_POST = 18_000;
 /** Сколько ждать ответа хозяина, когда почта уже есть. */
 const FOR_ANSWER = 6000;
 /** Сколько ждать соединения, когда хозяин ответил. */
@@ -114,7 +114,7 @@ function borrow(): Mail {
     ears: new Set(),
     since: 0,
     used: Date.now(),
-    post: openPost(box, newToken(), {
+    post: openPost(box, {
       up: (via) => {
         if (m.post.up().length === 1) m.since = Date.now();
         for (const e of [...m.ears]) e.up(via);
@@ -322,7 +322,7 @@ function call(code: string, byMail: boolean, on: CallEars): Wire {
 // --- Хозяин ---
 
 /** Открыть город друзьям. Возвращает функцию, которая закрывает дверь. */
-export function openDoor(code: string, token: string, greet: (guest: Wire) => Ears, seen: (open: boolean) => void): () => void {
+export function openDoor(code: string, greet: (guest: Wire) => Ears, seen: (open: boolean) => void): () => void {
   const began = Date.now();
   const guests = new Map<string, Guest>();
   let post: Post | null = null;
@@ -344,7 +344,7 @@ export function openDoor(code: string, token: string, greet: (guest: Wire) => Ea
   void Promise.all([placeOf(code), setup()]).then(async ([place, config]) => {
     const keys = await newKeys(place);
     if (shut) return;
-    post = openPost(place.box, token, {
+    post = openPost(place.box, {
       up: tick,
       hear: (note, via) => {
         const who = senderOf(note);
