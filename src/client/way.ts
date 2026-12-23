@@ -53,5 +53,7 @@ export interface Way {
     download(code: string, name: string): Promise<boolean>;
     /** Добавить город из файла. false — это не город. */
     upload(file: File): Promise<boolean>;
+    /** Удалить сохранение. false — не вышло, например город открыт в другой вкладке. */
+    drop(code: string): Promise<boolean>;
   };
 }

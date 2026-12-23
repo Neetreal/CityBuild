@@ -24,6 +24,10 @@ class Browser implements Shelf {
     this.files.set(card.code, file);
     this.list.set(card.code, card);
   };
+  drop = async (code: string) => {
+    this.files.delete(code);
+    this.list.delete(code);
+  };
   lock: Lock = async (code) => {
     if (this.held.has(code)) return null;
     this.held.add(code);
@@ -45,7 +49,7 @@ class Tab {
     await this.host.handle({ k: 'open', id, guest });
     return new Line(this, id);
   }
-  async ask<T>(m: { k: 'take' | 'copy'; code: string } | { k: 'cards' } | { k: 'paste'; text: string }): Promise<T> {
+  async ask<T>(m: { k: 'take' | 'copy' | 'drop'; code: string } | { k: 'cards' } | { k: 'paste'; text: string }): Promise<T> {
     const ask = ++this.seq;
     await this.host.handle({ ...m, ask } as ToHost);
     return this.out.find((o) => o.k === 'answer' && o.ask === ask) as { v: T } extends infer A ? (A extends { v: T } ? T : never) : never;
@@ -193,6 +197,21 @@ describe('город в браузере', () => {
     const other = new Tab(new Browser());
     expect(await other.answer<string>({ k: 'paste', text: file })).toBe(room);
     for (const bad of ['', '{}', 'не файл', '{"code":"ABCDE","world":{"v":99}}']) expect(await other.answer({ k: 'paste', text: bad })).toBeNull();
+  });
+
+  it('сохранение удаляют: пока город открыт — нельзя, после выхода — можно', async () => {
+    const browser = new Browser();
+    // Открытый город удалить нельзя
+    const first = await founded(browser);
+    expect(await first.tab.answer<boolean>({ k: 'drop', code: first.room })).toBe(false);
+    expect(await first.tab.answer<Taken>({ k: 'take', code: first.room })).toBe('mine');
+    // Вышли — удаляется целиком
+    await first.me.close();
+    expect(await first.tab.answer<boolean>({ k: 'drop', code: first.room })).toBe(true);
+    expect((await first.tab.answer<Card[]>({ k: 'cards' })).map((c) => c.code)).not.toContain(first.room);
+    expect(await first.tab.answer<Taken>({ k: 'take', code: first.room })).toBe('none');
+    // Нет своей карты — удалять нечего
+    expect(await first.tab.answer<boolean>({ k: 'drop', code: 'ZZZZZ' })).toBe(false);
   });
 
   it('город другой версии не открывается, а страница другой версии не входит', async () => {

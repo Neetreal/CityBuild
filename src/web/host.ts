@@ -20,7 +20,9 @@ export type ToHost =
   /** Город целиком, чтобы скачать его файлом. */
   | { k: 'copy'; ask: number; code: string }
   /** Город из файла. Ответ — код комнаты или null, если файл не подошёл. */
-  | { k: 'paste'; ask: number; text: string };
+  | { k: 'paste'; ask: number; text: string }
+  /** Удалить сохранение. Ответ — true, если вышло. */
+  | { k: 'drop'; ask: number; code: string };
 
 /** Поток с городом → страница. */
 export type FromHost =
@@ -101,6 +103,22 @@ export class Host {
         return this.answer(m.ask, this.room?.code === m.code ? JSON.stringify(this.room.toFile()) : await this.shelf.read(m.code).catch(() => null));
       case 'paste':
         return this.answer(m.ask, await this.paste(m.text).catch(() => null));
+      case 'drop':
+        return this.answer(m.ask, await this.drop(m.code).catch(() => false));
+    }
+  }
+
+  /** Удалить сохранение: нельзя, если город открыт здесь или занят другой вкладкой. */
+  private async drop(code: string): Promise<boolean> {
+    if (!isCode(code) || this.room?.code === code) return false;
+    const free = await this.lock(code);
+    if (!free) return false;
+    try {
+      if (!(await this.shelf.read(code).catch(() => null))) return false;
+      await this.shelf.drop(code);
+      return true;
+    } finally {
+      free();
     }
   }
 

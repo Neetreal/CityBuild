@@ -33,11 +33,35 @@ export function Menu() {
   const seed = useSignal('');
   const code = useSignal('');
   const needName = useSignal(false);
+  /** Сохранение, которое армируют под удаление: второе нажатие — удалить. */
+  const del = useSignal('');
   const name = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const disarm = useRef(0);
   const busy = S.link.value === 'connecting';
 
   const reread = async () => (towns.value = (await way.own?.towns()) ?? []);
+
+  /** Первое нажатие — «точно?», второе — удалить; через 10 секунд подсветка гаснет. */
+  const drop = async (code: string) => {
+    if (!way.own || busy) return;
+    if (del.value !== code) {
+      del.value = code;
+      clearTimeout(disarm.current);
+      disarm.current = window.setTimeout(() => {
+        if (del.value === code) del.value = '';
+      }, 10_000);
+      return;
+    }
+    clearTimeout(disarm.current);
+    del.value = '';
+    if (!(await way.own.drop(code))) {
+      S.failure.value = 'Не вышло удалить: город, похоже, открыт в другой вкладке';
+      return;
+    }
+    if (last.value?.room?.code === code) last.value = null;
+    await reread();
+  };
 
   // Город по ссылке ищем, пока не найдётся: хозяин мог ещё не войти в игру.
   // Чем дольше его нет, тем реже спрашиваем: забытая вкладка не должна нагружать чужую службу
@@ -67,6 +91,7 @@ export function Menu() {
       clearTimeout(search.timer);
     };
   }, []);
+  useEffect(() => () => clearTimeout(disarm.current), []);
 
   const go = (fn: () => void) => {
     if (!S.myName.value.trim()) {
@@ -162,6 +187,11 @@ export function Menu() {
             <button type={i ? 'button' : 'submit'} class={i ? 'btn big' : 'btn main big'} disabled={busy} onClick={i ? () => go(() => joinRoom(room.code)) : undefined}>
               {busy && !i ? 'Подключаемся…' : mine || !way.own && !invite ? 'Продолжить' : 'Войти к друзьям'}
             </button>
+            {i === 0 && mine && way.own && !invite && (
+              <button type="button" class={`drop${del.value === room.code ? ' armed' : ''}`} disabled={busy} onClick={() => void drop(room.code)}>
+                {del.value === room.code ? 'Нажмите ещё раз — удалить' : 'Удалить сохранение'}
+              </button>
+            )}
           </div>
         ))}
         {others.length > 0 && (
@@ -172,6 +202,16 @@ export function Menu() {
                 <li key={t.code}>
                   <button type="button" disabled={busy} onClick={() => go(() => joinRoom(t.code))}>
                     <b>{t.name}</b><small>год {t.year}, {t.pop} {plural(t.pop, 'житель', 'жителя', 'жителей')}</small>
+                  </button>
+                  <button
+                    type="button"
+                    class={`del${del.value === t.code ? ' armed' : ''}`}
+                    title="Удалить сохранение"
+                    aria-label={`Удалить сохранение ${t.name}`}
+                    disabled={busy}
+                    onClick={() => void drop(t.code)}
+                  >
+                    <Icon n="close" size={16} />
                   </button>
                 </li>
               ))}
