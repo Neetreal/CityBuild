@@ -4,6 +4,8 @@ import type { Card } from '../client/way';
 export interface Shelf {
   read(code: string): Promise<string | null>;
   write(card: Card, file: string): Promise<void>;
+  /** Удалить сохранение целиком. */
+  drop(code: string): Promise<void>;
   /** Сначала те, в которые играли недавно. */
   cards(): Promise<Card[]>;
 }
@@ -42,6 +44,15 @@ export function browserShelf(): Shelf {
       const t = (await base()).transaction(['cards', 'files'], 'readwrite');
       t.objectStore('cards').put(card);
       t.objectStore('files').put(file, card.code);
+      await new Promise<void>((ok, no) => {
+        t.oncomplete = () => ok();
+        t.onabort = t.onerror = () => no(t.error);
+      });
+    },
+    async drop(code) {
+      const t = (await base()).transaction(['cards', 'files'], 'readwrite');
+      t.objectStore('cards').delete(code);
+      t.objectStore('files').delete(code);
       await new Promise<void>((ok, no) => {
         t.oncomplete = () => ok();
         t.onabort = t.onerror = () => no(t.error);

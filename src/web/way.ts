@@ -48,7 +48,7 @@ worker.onerror = () => {
   for (const line of [...lines.values()]) line.close(NO_WORKER);
 };
 
-type Question = { k: 'take' | 'copy'; code: string } | { k: 'cards' } | { k: 'paste'; text: string };
+type Question = { k: 'take' | 'copy' | 'drop'; code: string } | { k: 'cards' } | { k: 'paste'; text: string };
 
 const ask = <T>(q: Question) =>
   new Promise<T | null>((ok) => {
@@ -236,6 +236,7 @@ export const way: Way = {
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       return true;
     },
+    drop: async (code) => (await ask<boolean>({ k: 'drop', code })) === true,
     upload: async (file) => {
       const text = await file.text();
       const code = await ask<string>({ k: 'paste', text });

@@ -262,7 +262,7 @@ describe('друг, которого не пускают напрямую', () =
   /** Хозяин с настоящей комнатой и открытой дверью, как на странице. */
   async function town() {
     const lines = new Map<number, (m: FromHost) => void>();
-    const host = new Host({ read: async () => null, write: async () => {}, cards: async () => [] }, async () => () => {}, (m) => 'id' in m && lines.get(m.id)?.(m));
+    const host = new Host({ read: async () => null, write: async () => {}, drop: async () => {}, cards: async () => [] }, async () => () => {}, (m) => 'id' in m && lines.get(m.id)?.(m));
     let room = '';
     let seq = 1;
     const mine: ServerMsg[] = [];

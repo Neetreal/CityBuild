@@ -360,6 +360,14 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .menu-towns ul { display: grid; gap: 5px; margin-top: 9px; max-height: 216px; overflow-y: auto; scrollbar-width: thin; }
 .menu-towns button { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; padding: 8px 13px; border-radius: 7px; background: var(--raise); }
 .menu-towns button:hover:not(:disabled) { background: #573726; }
+/* Удаление старого сохранения: два нажатия, второе — красное */
+.menu-towns li { display: flex; gap: 5px; }
+.menu-towns li > button:first-child { flex: 1; width: auto; }
+.menu-towns .del { width: 42px; flex: none; justify-content: center; padding: 8px 0; }
+.menu-towns .del.armed { background: var(--red); color: #fff; }
+.menu-invite .drop { justify-self: center; padding: 0; background: none; color: var(--dim); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.menu-invite .drop:hover:not(:disabled) { color: var(--text); }
+.menu-invite .drop.armed { padding: 7px 12px; border-radius: 7px; background: var(--red); color: #fff; text-decoration: none; }
 .menu-file button, .menu-report button { color: var(--dim); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .menu-file button:hover:not(:disabled), .menu-report button:hover { color: var(--text); }
 .code { text-transform: uppercase; letter-spacing: .16em; font-weight: 700; }
