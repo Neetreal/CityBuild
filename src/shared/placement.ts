@@ -59,9 +59,45 @@ export function countTargets(g: Grid, kind: Kind, x: number, y: number, rot: num
   return n;
 }
 
+/** Здание, как оно выглядит и на сервере (Building), и на клиенте (BuildingView). */
+type AnyBuilding = { kind?: Kind; k?: Kind; x: number; y: number; town?: number; t?: number };
+/** Мир, где видны здания — чтобы найти ратушу города. */
+export type WithBuildings = Grid & { buildings: { values(): IterableIterator<AnyBuilding> } };
+
+/** Провинция, в которой стоит ратуша города; -1 — ратуши нет. */
+export function hallProvince(g: WithBuildings, townId: number): number {
+  for (const b of g.buildings.values()) {
+    const kind = b.kind ?? b.k;
+    const owner = b.town ?? b.t;
+    if (kind === 'townhall' && owner === townId) return g.map.province[idx(b.x + 2, b.y + 2)];
+  }
+  return -1;
+}
+
+/** Есть ли путь от провинции from до to не длиннее max переходов по соседним провинциям. */
+function reached(g: Grid, from: number, to: number, max: number): boolean {
+  if (from === to) return true;
+  if (from < 0 || to < 0) return false;
+  const seen = new Set([from]);
+  let front = [from];
+  for (let d = 0; d < max && front.length; d++) {
+    const next: number[] = [];
+    for (const p of front) {
+      for (const q of g.map.provinces[p]?.near ?? []) {
+        if (seen.has(q)) continue;
+        if (q === to) return true;
+        seen.add(q);
+        next.push(q);
+      }
+    }
+    front = next;
+  }
+  return false;
+}
+
 /** Причина, по которой здесь нельзя строить, или null. */
 export function placementError(
-  g: Grid,
+  g: WithBuildings,
   kind: Kind,
   x: number,
   y: number,
@@ -69,7 +105,7 @@ export function placementError(
   town: number,
   /** Область, где живут горожане: туда должна вести дорога. */
   home = 0,
-  /** Городы основателя: для новой ратуши — не дальше двух провинций от своей земли. */
+  /** Городы основателя: для новой ратуши — не дальше двух провинций от ратуши. */
   near?: readonly number[],
 ): string | null {
   const def = BUILDINGS[kind];
@@ -111,46 +147,11 @@ export function placementError(
 }
 
 /** Соседство провинций по8 направлениям; строится один раз на карту. */
-const adjacency = new WeakMap<MapData, number[][]>();
-
-function provAdj(g: Grid): number[][] {
-  const cached = adjacency.get(g.map);
-  if (cached) return cached;
-  const a: number[][] = Array.from({ length: g.provOwner.length }, () => [] as number[]);
-  const P = g.map.province;
-  // Хватает четырёх направлений: каждое ребро записываем в обе стороны
-  const steps = [
-    [1, 0],
-    [0, 1],
-    [1, 1],
-    [-1, 1],
-  ];
-  const link = (p: number, q: number) => {
-    if (p >= 0 && q >= 0 && p !== q) {
-      a[p].push(q);
-      a[q].push(p);
-    }
-  };
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const p = P[idx(x, y)];
-      if (p < 0) continue;
-      for (const [dx, dy] of steps) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (inside(nx, ny)) link(p, P[idx(nx, ny)]);
-      }
-    }
-  }
-  adjacency.set(g.map, a);
-  return a;
-}
-
 /**
- * Есть ли земля игрока (towns) не дальше двух провинций от места ратуши:
- * между своей провинцией и провинцией ратуши — максимум две промежуточные.
+ * Есть ли место для новой ратуши не дальше двух провинций от ратуши основателя
+ * (сама провинция ратуши в счёт не входит).
  */
-function closeToTerritory(g: Grid, x: number, y: number, w: number, h: number, towns: readonly number[]): boolean {
+function closeToTerritory(g: WithBuildings, x: number, y: number, w: number, h: number, towns: readonly number[]): boolean {
   const goal = new Set<number>();
   for (let yy = y; yy < y + h; yy++) {
     for (let xx = x; xx < x + w; xx++) {
@@ -160,20 +161,20 @@ function closeToTerritory(g: Grid, x: number, y: number, w: number, h: number, t
     }
   }
   if (!goal.size) return false;
-  const a = provAdj(g);
   const seen = new Set<number>();
   let front: number[] = [];
-  for (let p = 0; p < g.provOwner.length; p++) {
-    if (towns.includes(g.provOwner[p])) {
-      seen.add(p);
-      front.push(p);
+  for (const id of towns) {
+    const hall = hallProvince(g, id);
+    if (hall >= 0 && !seen.has(hall)) {
+      seen.add(hall);
+      front.push(hall);
     }
   }
-  // Три шага: соседняя провинция, через одну, через две
-  for (let step = 0; step < 3 && front.length; step++) {
+  // Соседняя провинция — одна, через соседнюю — две; дальше нельзя
+  for (let step = 0; step < 2 && front.length; step++) {
     const next: number[] = [];
     for (const p of front) {
-      for (const q of a[p] ?? []) {
+      for (const q of g.map.provinces[p]?.near ?? []) {
         if (seen.has(q)) continue;
         seen.add(q);
         if (goal.has(q)) return true;
@@ -186,7 +187,7 @@ function closeToTerritory(g: Grid, x: number, y: number, w: number, h: number, t
 }
 
 /** Ближайшее к точке место, где встанет ратуша (её левый верхний угол). */
-export function hallSite(g: Grid, at: { x: number; y: number }, near?: readonly number[]): { x: number; y: number } | null {
+export function hallSite(g: WithBuildings, at: { x: number; y: number }, near?: readonly number[]): { x: number; y: number } | null {
   for (let r = 0; r < 12; r++) {
     for (let y = at.y - r; y <= at.y + r; y++) {
       for (let x = at.x - r; x <= at.x + r; x++) {
@@ -213,11 +214,17 @@ export function roadError(g: Grid, i: number, town: number): string | null {
 /** Цена следующей провинции. */
 export const claimCost = (owned: number) => 40 + 20 * Math.max(0, owned - 3);
 
-export function claimError(g: Grid, prov: number, town: number): string | null {
+/** Покупать землю дальше этого радиуса от ратуши нельзя. */
+export const CLAIM_RADIUS = 5;
+
+export function claimError(g: WithBuildings, prov: number, town: number): string | null {
   const p = g.map.provinces[prov];
   if (!p) return 'Нет такой провинции';
   if (g.provOwner[prov] === town) return 'Это уже ваша земля';
   if (g.provOwner[prov]) return 'Землёй владеет другой город';
+  // Радиус от ратуши: сама её провинция в счёт не входит
+  const hall = hallProvince(g, town);
+  if (hall >= 0 && !reached(g, hall, prov, CLAIM_RADIUS)) return 'Не дальше пяти провинций от ратуши';
   if (!p.near.some((n) => g.provOwner[n] === town)) return 'Провинция должна граничить с вашей';
   return null;
 }
