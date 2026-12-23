@@ -76,7 +76,7 @@ export function foundTown(w: World, name: string, color: string, x: number, y: n
     c.x = sx;
     c.y = sy;
   }
-  w.log(t, 'good', `Основан город ${name}`, hall);
+  w.log(0, 'good', `Основан город ${name}`, hall);
   return t;
 }
 

@@ -91,6 +91,14 @@ describe('сервер', () => {
     const colors = him.players.map((p) => p.color);
     expect(new Set(colors).size).toBe(2);
 
+    // У вошедшего города нет — он выбирает: войти в чужой или основать свой
+    expect(him.players.find((p) => p.name === 'Боря')?.town).toBe(0);
+    expect(him.players.find((p) => p.name === 'Аня')?.towns).toEqual([town.id]);
+    boris.send({ k: 'switch', id: town.id });
+    expect(
+      (await boris.wait('players', (m) => m.list.find((p) => p.name === 'Боря')?.town === town.id)).list.find((p) => p.name === 'Боря')?.town,
+    ).toBe(town.id);
+
     // Что построил один, видит другой
     w.provOwner = him.snap.prov;
     const hall = him.snap.buildings.find((b) => b.k === 'townhall')!;

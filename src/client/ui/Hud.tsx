@@ -45,6 +45,9 @@ export function TopBar() {
   const open = (p: S.Panel) => () => (S.panel.value = S.panel.value === p ? null : p);
   const tech = t?.research ? TECH[t.research] : null;
   const learned = !!t && TECHS.every((id) => t.techs.includes(id));
+  const pick = useSignal(false);
+  const g = S.game.now;
+  const mine = S.self.value?.towns ?? [];
   return (
     <header class="top">
       <div class="board">
@@ -54,6 +57,48 @@ export function TopBar() {
               <i class="flag" style={`--c:${t.color}`} />
               <span><b>{t.name}</b><small>{titleOf(t.pop)}</small></span>
             </button>
+            {g && (
+              <span class="townpick">
+                <button
+                  class={pick.value ? 'pick on' : 'pick'}
+                  aria-expanded={pick.value}
+                  aria-haspopup="true"
+                  title="Сменить город"
+                  onClick={() => (pick.value = !pick.value)}
+                >
+                  <i class="caret" />
+                </button>
+                {pick.value && <div class="popback" onClick={() => (pick.value = false)} />}
+                {pick.value && (
+                  <div class="pop towns">
+                    {[...g.towns.values()].map((o) => (
+                      <button
+                        key={o.id}
+                        class={o.id === t.id ? 'rowbtn here' : 'rowbtn'}
+                        onClick={() => {
+                          pick.value = false;
+                          if (o.id !== t.id) send({ k: 'switch', id: o.id });
+                        }}
+                      >
+                        <i class="flag" style={`--c:${o.color}`} />
+                        <b>{o.name}</b>
+                        <small>{plural(o.pop, 'житель', 'жителя', 'жителей')}</small>
+                        {o.id === t.id ? <em>сейчас</em> : mine.includes(o.id) ? null : <em class="dimmed">чужой</em>}
+                      </button>
+                    ))}
+                    <button
+                      class="rowbtn new"
+                      onClick={() => {
+                        pick.value = false;
+                        S.setTool({ k: 'found' });
+                      }}
+                    >
+                      <Icon n="pin" size={16} />Основать новый город
+                    </button>
+                  </div>
+                )}
+              </span>
+            )}
             <Stat icon="people" value={t.pop} sub={`из ${t.beds}`} bad={t.homeless > 0 && t.beds < t.pop} title={`Жителей ${t.pop}, мест в домах ${t.beds}`} onClick={open('town')} />
             <Stat icon={t.happy < 45 ? 'sad' : 'mood'} value={`${t.happy}%`} bad={t.happy < 40} title="Настроение города" onClick={open('town')} />
             <Stat pic="gold" value={t.gold} sub={t.income ? signed(t.income) : undefined} title={`Казна. Прошлый сезон принёс ${signed(t.income)}`} onClick={open('trade')} />
@@ -156,11 +201,32 @@ export function Quest() {
 // --- Основание города ---
 
 export function Founding() {
-  if (S.town.value || S.site.value) return null;
+  if (S.site.value) return null;
+  // Города ещё нет — или игрок явно выбрал «основать новый»
+  if (S.town.value && S.tool.value.k !== 'found') return null;
+  // rev растёт при каждом обновлении мира: так список городов узнаёт о чужом основании
+  const towns = S.rev.value >= 0 && S.game.now ? [...S.game.now.towns.values()] : [];
+  const go = (id: number) => {
+    if (id === S.town.value?.id) S.setTool({ k: 'look' });
+    else send({ k: 'switch', id });
+  };
   return (
     <section class="founding">
       <h2>Где быть городу?</h2>
       <p>{S.finger ? 'Коснитесь карты, чтобы примерить ратушу: рядом видно, что есть вокруг.' : 'Наведите ратушу на карту: рядом с курсором видно, что есть вокруг.'} Для начала важнее всего лес, ягоды и рыба.</p>
+      {towns.length > 0 && (
+        <>
+          <p class="dim">Или войти в город, который уже стоит:</p>
+          <div class="row">
+            {towns.map((o) => (
+              <button class="btn" key={o.id} onClick={() => go(o.id)}>
+                <i class="flag" style={`--c:${o.color}`} />
+                {o.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div class="row">
         <button class="btn main" onClick={() => scene.hint()}><Icon n="pin" />Показать хорошее место</button>
         <button class="btn" onClick={() => (S.rot.value = (S.rot.value + 1) % 4)}><Icon n="turn" />Повернуть</button>
@@ -326,7 +392,8 @@ export function Shelf() {
   const hover = useSignal<Kind | null>(null);
   const tool = S.tool.value;
   const kinds = useComputed(() => KINDS.filter((k) => k !== 'townhall' && BUILDINGS[k].cat === S.shelf.value));
-  if (!t) return null;
+  // Города ещё нет — строить нечего; а пока основывается новый, полка мешает и путает
+  if (!t || tool.k === 'found') return null;
   const pick = (k: 'look' | 'road' | 'mark' | 'land' | 'raze') => () => S.setTool(tool.k === k ? { k: 'look' } : { k });
   const open = (p: S.Panel) => () => (S.panel.value = S.panel.value === p ? null : p);
   const about = hover.value ?? (tool.k === 'build' ? tool.b : null);
