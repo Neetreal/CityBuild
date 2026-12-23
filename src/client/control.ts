@@ -399,7 +399,7 @@ export class Control {
       // Область вокруг ратуши одна, берём любую её клетку
       home = g.region[idx(hall.x + (w >> 1), hall.y + (h >> 1))];
     }
-    return placementError(g, kind, x, y, S.rot.value, town?.id ?? 0, home);
+    return placementError(g, kind, x, y, S.rot.value, town?.id ?? 0, home, kind === 'townhall' ? S.self.value?.towns : undefined);
   }
 
   // --- Каждый кадр ---

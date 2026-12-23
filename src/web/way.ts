@@ -236,6 +236,22 @@ export const way: Way = {
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       return true;
     },
-    upload: async (file) => !!(await ask<string>({ k: 'paste', text: await file.text() })),
+    upload: async (file) => {
+      const text = await file.text();
+      const code = await ask<string>({ k: 'paste', text });
+      if (!code) return false;
+      // В файле лежат токены игроков: запоминаем свой, чтобы «Продолжить» вошло тем же городом
+      try {
+        const f = JSON.parse(text) as { code?: string; players?: { id: number; token?: string }[] };
+        const me = [...(f.players ?? [])].sort((a, b) => a.id - b.id)[0];
+        if (f.code === code && me?.token) {
+          S.memory.set(`token:${code}`, me.token);
+          S.memory.set(`token:${code}`, me.token, 'tab');
+        }
+      } catch {
+        // Файл не разобрали — просто войдём заново
+      }
+      return true;
+    },
   },
 };

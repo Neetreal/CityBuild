@@ -93,7 +93,14 @@ export function TopBar() {
                         S.setTool({ k: 'found' });
                       }}
                     >
-                      <Icon n="pin" size={16} />Основать новый город
+                      <Icon n="pin" size={16} />
+                      <b>Основать новый город</b>
+                      {mine.length > 0 && (
+                        <span class="cost">
+                          <ResPic r="gold" size={15} />
+                          100
+                        </span>
+                      )}
                     </button>
                   </div>
                 )}
@@ -206,6 +213,7 @@ export function Founding() {
   if (S.town.value && S.tool.value.k !== 'found') return null;
   // rev растёт при каждом обновлении мира: так список городов узнаёт о чужом основании
   const towns = S.rev.value >= 0 && S.game.now ? [...S.game.now.towns.values()] : [];
+  const mine = S.self.value?.towns ?? [];
   const go = (id: number) => {
     if (id === S.town.value?.id) S.setTool({ k: 'look' });
     else send({ k: 'switch', id });
@@ -231,6 +239,7 @@ export function Founding() {
         <button class="btn main" onClick={() => scene.hint()}><Icon n="pin" />Показать хорошее место</button>
         <button class="btn" onClick={() => (S.rot.value = (S.rot.value + 1) % 4)}><Icon n="turn" />Повернуть</button>
       </div>
+      {mine.length > 0 && <p class="dim">Новый город стоит <b>100</b> золота — заплатит казна текущего города.</p>}
       <p class="dim">{S.finger ? 'Карту двигайте пальцем, двумя пальцами приближайте и вращайте.' : 'Карту двигайте мышью, приближайте колесом, вращайте правой кнопкой.'}</p>
     </section>
   );
@@ -277,7 +286,16 @@ export function Feed() {
         ))}
       </ol>
       <div class="people">
-        {friends.map((p) => <i class="face" style={`--c:${p.color}`} title={p.id === S.me.value ? `${p.name} (вы)` : p.name}>{p.name.slice(0, 1).toUpperCase()}</i>)}
+        {friends.map((p) => {
+          const town = p.town ? S.game.now?.towns.get(p.town) : undefined;
+          const who = `${p.name}${p.id === S.me.value ? ' (вы)' : ''}`;
+          return (
+            <i class="face" style={`--c:${p.color}`} title={town ? `${who} — в городе ${town.name}, жителей ${town.pop}` : who}>
+              {p.name.slice(0, 1).toUpperCase()}
+              {town && <em>{town.pop}</em>}
+            </i>
+          );
+        })}
         <button class={friends.length < 2 ? 'btn main thin' : 'btn thin'} aria-expanded={inviting.value} onClick={() => (inviting.value = !inviting.value)}><Icon n="link" size={17} />Позвать друга</button>
         <button class="btn thin only" title="Все события" aria-label="Все события" aria-pressed={all.value} onClick={() => (all.value = !all.value)}><Icon n="menu" size={17} /></button>
       </div>
