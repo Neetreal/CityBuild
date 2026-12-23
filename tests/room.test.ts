@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientMsg, Hello, ServerMsg } from '../src/shared/protocol';
 import { Room, type Conn, type Player } from '../src/room/room';
-import { hallSite, idx, inside, placementError } from '../src/shared/placement';
+import { hallProvince, hallSite, idx, inside, placementError } from '../src/shared/placement';
 import { World } from '../src/sim/world';
 import { settle } from './bot';
 
@@ -214,4 +214,110 @@ describe('сбой симуляции', () => {
       room.leave(p, wire);
     }
   }, 30000);
+});
+
+describe('провинции вокруг ратуши', () => {
+  it('новую ратушу ставят не дальше двух провинций от своей', () => {
+    const w = new World('граница');
+    const room = new Room('ГРАНИЦА', w);
+    const a = new Wire();
+    const pa = room.join(a, hello('Аня')) as Player;
+    try {
+      const at = hallSite(w, w.map.starts[0])!;
+      room.handle(pa, { k: 'cmd', c: { k: 'found', x: at.x, y: at.y, r: 0, name: 'Яр' } });
+      const first = [...w.towns.values()][0];
+      // Расстояния от ратуши по соседним провинциям
+      const hall = hallProvince(w, first.id);
+      const dist = new Map<number, number>([[hall, 0]]);
+      let front = [hall];
+      while (front.length) {
+        const next: number[] = [];
+        for (const p of front) {
+          for (const q of w.map.provinces[p].near) {
+            if (dist.has(q)) continue;
+            dist.set(q, (dist.get(p) ?? 0) + 1);
+            next.push(q);
+          }
+        }
+        front = next;
+      }
+      // Место под ратушу целиком в одной провинции на заданном расстоянии
+      const spot = (d: number) => {
+        for (let y = 4; y < 136; y++) {
+          for (let x = 4; x < 136; x++) {
+            const p = w.map.province[idx(x, y)];
+            if (dist.get(p) !== d) continue;
+            let whole = true;
+            for (let yy = y; yy < y + 4 && whole; yy++) {
+              for (let xx = x; xx < x + 4; xx++) if (w.map.province[idx(xx, yy)] !== p) whole = false;
+            }
+            if (!whole) continue;
+            if (placementError(w, 'townhall', x, y, 0, 0) !== null) continue;
+            return { x, y };
+          }
+        }
+        return null;
+      };
+      const two = spot(2);
+      const three = spot(3);
+      expect(two).not.toBeNull();
+      expect(placementError(w, 'townhall', two!.x, two!.y, 0, 0, 0, [first.id])).toBeNull();
+      expect(three).not.toBeNull();
+      expect(placementError(w, 'townhall', three!.x, three!.y, 0, 0, 0, [first.id])).toBe('Не дальше двух провинций от своей земли');
+    } finally {
+      room.leave(pa, a);
+    }
+  });
+
+  it('землю покупают не дальше пяти провинций от ратуши', () => {
+    const w = new World('покупка');
+    const room = new Room('ПОКУПКА', w);
+    const a = new Wire();
+    const pa = room.join(a, hello('Аня')) as Player;
+    const rejects = () => a.box.filter((m) => m.k === 'reject');
+    try {
+      const at = hallSite(w, w.map.starts[0])!;
+      room.handle(pa, { k: 'cmd', c: { k: 'found', x: at.x, y: at.y, r: 0, name: 'Яр' } });
+      const t = [...w.towns.values()][0];
+      t.gold = 9999;
+      const hall = hallProvince(w, t.id);
+      // Кратчайший путь по соседним провинциям до шестой
+      const parent = new Map<number, number>([[hall, -1]]);
+      const dist = new Map<number, number>([[hall, 0]]);
+      let front = [hall];
+      let six: number | null = null;
+      while (front.length && six === null) {
+        const next: number[] = [];
+        for (const p of front) {
+          for (const q of w.map.provinces[p].near) {
+            if (dist.has(q)) continue;
+            dist.set(q, (dist.get(p) ?? 0) + 1);
+            parent.set(q, p);
+            if (dist.get(q) === 6) six = q;
+            next.push(q);
+          }
+        }
+        front = next;
+      }
+      expect(six).not.toBeNull();
+      const path: number[] = [];
+      for (let p = six!; p !== -1; p = parent.get(p)!) path.unshift(p); // path[0] — провинция ратуши
+      // Пять провинций по очереди покупаются
+      for (const prov of path.slice(1, 6)) {
+        if (w.provOwner[prov] === t.id) continue;
+        const before = rejects().length;
+        room.handle(pa, { k: 'cmd', c: { k: 'claim', p: prov } });
+        expect(rejects()).toHaveLength(before);
+        expect(w.provOwner[prov]).toBe(t.id);
+      }
+      // Шестая — отказ
+      const before = rejects().length;
+      room.handle(pa, { k: 'cmd', c: { k: 'claim', p: six! } });
+      expect(rejects()).toHaveLength(before + 1);
+      expect(rejects().at(-1)?.text).toBe('Не дальше пяти провинций от ратуши');
+      expect(w.provOwner[six!]).toBe(0);
+    } finally {
+      room.leave(pa, a);
+    }
+  });
 });
