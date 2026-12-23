@@ -485,8 +485,11 @@ float ow = max(fwidth(ownT.x), 1e-4);
 float od = (ownT.x - 0.5) / ow;
 float rim = smoothstep(2.2, 0.8, abs(od - 0.6));
 outgoingLight = mix(outgoingLight, uTownColor * 1.15, (rim * 0.75 + smoothstep(0.78, 0.5, ownT.x) * step(0.5, ownT.x) * 0.22) * land);
+// Чужая земля: заметная кайма и лёгкая заливка, всегда — а не только в инструменте «Земли»
 float ew = max(fwidth(ownT.y), 1e-4);
-outgoingLight = mix(outgoingLight, vec3(0.5, 0.42, 0.5), smoothstep(2.2, 0.8, abs((ownT.y - 0.5) / ew - 0.6)) * 0.6 * land);
+float orim = smoothstep(2.2, 0.8, abs((ownT.y - 0.5) / ew - 0.6));
+float ofill = smoothstep(0.78, 0.5, ownT.y) * step(0.5, ownT.y);
+outgoingLight = mix(outgoingLight, vec3(0.66, 0.27, 0.17), (orim * 0.9 + ofill * 0.16) * land);
 
 if (uFert > 0.0) {
   float f = texture2D(uKind, P / N).b;

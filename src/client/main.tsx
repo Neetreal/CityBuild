@@ -75,7 +75,7 @@ function start() {
     if (!g) return;
     for (let k = 0; k < g.map.starts.length; k++) {
       hint = (hint + 1) % g.map.starts.length;
-      const at = hallSite(g, g.map.starts[hint]);
+      const at = hallSite(g, g.map.starts[hint], S.self.value?.towns);
       if (!at) continue;
       view.lookAt(at.x + 2, at.y + 2, 40);
       view.bursts.ring(at.x + 2, view.ground.heightAt(at.x + 2, at.y + 2), at.y + 2, S.self.value?.color ?? '#ffffff');

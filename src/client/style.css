@@ -191,7 +191,14 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .feed li button:hover { text-decoration-color: currentColor; }
 .chat b { color: color-mix(in srgb, var(--c) 55%, #fff); }
 .people { display: flex; align-items: center; gap: 5px; }
-.face { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c); font: 700 17px/1 Philosopher, serif; box-shadow: 0 0 0 2px var(--lacquer); }
+.face { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c); font: 700 17px/1 Philosopher, serif; box-shadow: 0 0 0 2px var(--lacquer); }
+/* Сколько жителей в городе, где сейчас игрок */
+.face em {
+  position: absolute; right: -4px; bottom: -5px; min-width: 17px; padding: 0 3px;
+  border-radius: 8px; background: var(--well); box-shadow: 0 0 0 1.5px var(--lacquer);
+  font: 700 11px/15px 'Alegreya Sans', 'Segoe UI', sans-serif; font-style: normal;
+  text-align: center; color: var(--text);
+}
 .people .btn { background: var(--lacquer); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); }
 .people .btn.main { background: var(--red); }
 .feed form { display: flex; gap: 4px; background: var(--lacquer); border-radius: var(--round); box-shadow: inset 0 0 0 1px var(--line); padding: 3px; }
@@ -213,6 +220,7 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .townpick .rowbtn em { font-style: normal; font-size: 14px; color: var(--gold); }
 .townpick .rowbtn em.dimmed { color: var(--dim); }
 .townpick .rowbtn.new { margin-top: 5px; padding-top: 11px; border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; color: var(--gold); font-weight: 700; }
+.townpick .rowbtn .cost { display: inline-flex; align-items: center; gap: 3px; color: var(--gold); font-size: 15px; }
 .invite { display: grid; gap: 9px; }
 .invite .row { flex-wrap: nowrap; }
 

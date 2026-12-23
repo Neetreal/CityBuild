@@ -96,6 +96,74 @@ describe('свои города', () => {
       room.leave(pb, b);
     }
   });
+
+  it('новый город стоит 100 золота и требует своей земли рядом', () => {
+    const w = new World('расходы');
+    const room = new Room('РАСХОДЫ', w);
+    const a = new Wire();
+    const pa = room.join(a, hello('Аня')) as Player;
+    const rejects = () => a.box.filter((m) => m.k === 'reject');
+    try {
+      // Первый город — бесплатно
+      const at1 = hallSite(w, w.map.starts[0])!;
+      room.handle(pa, { k: 'cmd', c: { k: 'found', x: at1.x, y: at1.y, r: 0, name: 'Берёзовый Яр' } });
+      const first = [...w.towns.values()][0];
+      expect(pa.towns).toEqual([first.id]);
+      expect(first.gold).toBe(300);
+      expect(rejects()).toHaveLength(0);
+
+      // Место, валидное без правила дистанции, но далёкое от своей земли
+      let far: { x: number; y: number } | null = null;
+      let farErr = '';
+      for (let y = 4; y < 136 && !far; y++) {
+        for (let x = 4; x < 136; x++) {
+          if (placementError(w, 'townhall', x, y, 0, 0) !== null) continue;
+          const err = placementError(w, 'townhall', x, y, 0, 0, 0, [first.id]);
+          if (err === null) continue;
+          far = { x, y };
+          farErr = err;
+          break;
+        }
+      }
+      expect(far).not.toBeNull();
+      expect(farErr).toContain('своей земли');
+      room.handle(pa, { k: 'cmd', c: { k: 'found', x: far!.x, y: far!.y, r: 0, name: 'Дальний' } });
+      expect(rejects().at(-1)?.text).toContain('своей земли');
+      expect(w.towns.size).toBe(1);
+      expect(first.gold).toBe(300);
+
+      // Рядом со своей землёй — место годится
+      let near: { x: number; y: number } | null = null;
+      for (let y = 4; y < 136 && !near; y++) {
+        for (let x = 4; x < 136; x++) {
+          if (placementError(w, 'townhall', x, y, 0, 0, 0, [first.id]) === null) {
+            near = { x, y };
+            break;
+          }
+        }
+      }
+      expect(near).not.toBeNull();
+
+      // Годное место, но без денег — отказ
+      first.gold = 50;
+      room.handle(pa, { k: 'cmd', c: { k: 'found', x: near!.x, y: near!.y, r: 0, name: 'Рядом' } });
+      expect(rejects().at(-1)?.text).toContain('100');
+      expect(w.towns.size).toBe(1);
+      expect(first.gold).toBe(50);
+
+      // С деньгами — основан, ровно 100 списано
+      first.gold = 150;
+      const before = rejects().length;
+      room.handle(pa, { k: 'cmd', c: { k: 'found', x: near!.x, y: near!.y, r: 0, name: 'Рядом' } });
+      expect(rejects()).toHaveLength(before);
+      expect(w.towns.size).toBe(2);
+      expect(first.gold).toBe(50);
+      expect(pa.towns).toHaveLength(2);
+      expect(pa.town).toBe([...w.towns.values()][1].id);
+    } finally {
+      room.leave(pa, a);
+    }
+  });
 });
 
 describe('сбой симуляции', () => {

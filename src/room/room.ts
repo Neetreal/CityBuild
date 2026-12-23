@@ -150,8 +150,12 @@ export class Room {
         if (!c || typeof c !== 'object') return;
         if (c.k === 'found') {
           if (!okCell(c.x, c.y) || ![0, 1, 2, 3].includes(c.r)) return this.send(p, { k: 'reject', text: 'Неверное место' });
-          const t = foundTown(w, clean(c.name, 24) || 'Новый город', p.color, c.x, c.y, c.r);
+          // Первый свой город — бесплатно; каждый следующий стоит 100 из казны текущего города
+          const pay = p.towns.length ? w.towns.get(p.town) : undefined;
+          if (p.towns.length && (!pay || pay.gold < 100)) return this.send(p, { k: 'reject', text: 'Для нового города нужно 100 золота' });
+          const t = foundTown(w, clean(c.name, 24) || 'Новый город', p.color, c.x, c.y, c.r, p.towns);
           if (typeof t === 'string') return this.send(p, { k: 'reject', text: t });
+          if (pay) pay.gold -= 100;
           p.towns.push(t.id);
           p.town = t.id;
           this.broadcast({ k: 'players', list: this.playerList() });

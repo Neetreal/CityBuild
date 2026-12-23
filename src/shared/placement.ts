@@ -69,6 +69,8 @@ export function placementError(
   town: number,
   /** Область, где живут горожане: туда должна вести дорога. */
   home = 0,
+  /** Городы основателя: для новой ратуши — не дальше двух клеток от своей земли. */
+  near?: readonly number[],
 ): string | null {
   const def = BUILDINGS[kind];
   const [w, h] = footprint(kind, rot);
@@ -90,6 +92,9 @@ export function placementError(
       }
     }
   }
+  if (kind === 'townhall' && near?.length && !closeToTerritory(g, x, y, w, h, near)) {
+    return 'Не дальше двух клеток от своей земли';
+  }
   if (def.gather && countTargets(g, kind, x, y, rot) === 0) {
     if (kind === 'quarry') return 'Рядом нет камня';
     if (kind === 'claypit') return 'Рядом нет глины';
@@ -105,13 +110,28 @@ export function placementError(
   return null;
 }
 
+/** Есть ли земля игрока (towns) не дальше двух не занятых клеток от места ратуши. */
+function closeToTerritory(g: Grid, x: number, y: number, w: number, h: number, towns: readonly number[]): boolean {
+  for (let ty = y - 3; ty < y + h + 3; ty++) {
+    for (let tx = x - 3; tx < x + w + 3; tx++) {
+      if (!inside(tx, ty)) continue;
+      const prov = g.map.province[idx(tx, ty)];
+      if (prov < 0 || !towns.includes(g.provOwner[prov])) continue;
+      const dx = Math.max(0, x - tx, tx - (x + w - 1));
+      const dy = Math.max(0, y - ty, ty - (y + h - 1));
+      if (Math.max(dx, dy) <= 3) return true;
+    }
+  }
+  return false;
+}
+
 /** Ближайшее к точке место, где встанет ратуша (её левый верхний угол). */
-export function hallSite(g: Grid, at: { x: number; y: number }): { x: number; y: number } | null {
+export function hallSite(g: Grid, at: { x: number; y: number }, near?: readonly number[]): { x: number; y: number } | null {
   for (let r = 0; r < 12; r++) {
     for (let y = at.y - r; y <= at.y + r; y++) {
       for (let x = at.x - r; x <= at.x + r; x++) {
         if (Math.max(Math.abs(x - at.x), Math.abs(y - at.y)) !== r) continue;
-        if (!placementError(g, 'townhall', x - 2, y - 2, 0, 0)) return { x: x - 2, y: y - 2 };
+        if (!placementError(g, 'townhall', x - 2, y - 2, 0, 0, 0, near)) return { x: x - 2, y: y - 2 };
       }
     }
   }

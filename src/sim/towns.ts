@@ -39,8 +39,8 @@ export function step(w: World) {
 
 // --- Основание города и здания ---
 
-export function foundTown(w: World, name: string, color: string, x: number, y: number, r: number): Town | string {
-  const err = placementError(w, 'townhall', x, y, r, 0);
+export function foundTown(w: World, name: string, color: string, x: number, y: number, r: number, nearby?: readonly number[]): Town | string {
+  const err = placementError(w, 'townhall', x, y, r, 0, 0, nearby);
   if (err) return err;
   // Номер города хранится в байтовой карте пометок, поэтому у городов свой счётчик
   const t = newTown(w.towns.size + 1, name, color, w.tick);
