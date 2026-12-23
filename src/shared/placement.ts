@@ -69,7 +69,7 @@ export function placementError(
   town: number,
   /** Область, где живут горожане: туда должна вести дорога. */
   home = 0,
-  /** Городы основателя: для новой ратуши — не дальше двух клеток от своей земли. */
+  /** Городы основателя: для новой ратуши — не дальше двух провинций от своей земли. */
   near?: readonly number[],
 ): string | null {
   const def = BUILDINGS[kind];
@@ -93,7 +93,7 @@ export function placementError(
     }
   }
   if (kind === 'townhall' && near?.length && !closeToTerritory(g, x, y, w, h, near)) {
-    return 'Не дальше двух клеток от своей земли';
+    return 'Не дальше двух провинций от своей земли';
   }
   if (def.gather && countTargets(g, kind, x, y, rot) === 0) {
     if (kind === 'quarry') return 'Рядом нет камня';
@@ -110,17 +110,77 @@ export function placementError(
   return null;
 }
 
-/** Есть ли земля игрока (towns) не дальше двух не занятых клеток от места ратуши. */
-function closeToTerritory(g: Grid, x: number, y: number, w: number, h: number, towns: readonly number[]): boolean {
-  for (let ty = y - 3; ty < y + h + 3; ty++) {
-    for (let tx = x - 3; tx < x + w + 3; tx++) {
-      if (!inside(tx, ty)) continue;
-      const prov = g.map.province[idx(tx, ty)];
-      if (prov < 0 || !towns.includes(g.provOwner[prov])) continue;
-      const dx = Math.max(0, x - tx, tx - (x + w - 1));
-      const dy = Math.max(0, y - ty, ty - (y + h - 1));
-      if (Math.max(dx, dy) <= 3) return true;
+/** Соседство провинций по8 направлениям; строится один раз на карту. */
+const adjacency = new WeakMap<MapData, number[][]>();
+
+function provAdj(g: Grid): number[][] {
+  const cached = adjacency.get(g.map);
+  if (cached) return cached;
+  const a: number[][] = Array.from({ length: g.provOwner.length }, () => [] as number[]);
+  const P = g.map.province;
+  // Хватает четырёх направлений: каждое ребро записываем в обе стороны
+  const steps = [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [-1, 1],
+  ];
+  const link = (p: number, q: number) => {
+    if (p >= 0 && q >= 0 && p !== q) {
+      a[p].push(q);
+      a[q].push(p);
     }
+  };
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const p = P[idx(x, y)];
+      if (p < 0) continue;
+      for (const [dx, dy] of steps) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (inside(nx, ny)) link(p, P[idx(nx, ny)]);
+      }
+    }
+  }
+  adjacency.set(g.map, a);
+  return a;
+}
+
+/**
+ * Есть ли земля игрока (towns) не дальше двух провинций от места ратуши:
+ * между своей провинцией и провинцией ратуши — максимум две промежуточные.
+ */
+function closeToTerritory(g: Grid, x: number, y: number, w: number, h: number, towns: readonly number[]): boolean {
+  const goal = new Set<number>();
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      if (!inside(xx, yy)) continue;
+      const p = g.map.province[idx(xx, yy)];
+      if (p >= 0) goal.add(p);
+    }
+  }
+  if (!goal.size) return false;
+  const a = provAdj(g);
+  const seen = new Set<number>();
+  let front: number[] = [];
+  for (let p = 0; p < g.provOwner.length; p++) {
+    if (towns.includes(g.provOwner[p])) {
+      seen.add(p);
+      front.push(p);
+    }
+  }
+  // Три шага: соседняя провинция, через одну, через две
+  for (let step = 0; step < 3 && front.length; step++) {
+    const next: number[] = [];
+    for (const p of front) {
+      for (const q of a[p] ?? []) {
+        if (seen.has(q)) continue;
+        seen.add(q);
+        if (goal.has(q)) return true;
+        next.push(q);
+      }
+    }
+    front = next;
   }
   return false;
 }

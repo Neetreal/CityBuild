@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientMsg, Hello, ServerMsg } from '../src/shared/protocol';
 import { Room, type Conn, type Player } from '../src/room/room';
-import { hallSite, placementError } from '../src/shared/placement';
+import { hallSite, idx, inside, placementError } from '../src/shared/placement';
 import { World } from '../src/sim/world';
 import { settle } from './bot';
 
@@ -126,7 +126,7 @@ describe('свои города', () => {
         }
       }
       expect(far).not.toBeNull();
-      expect(farErr).toContain('своей земли');
+      expect(farErr).toBe('Не дальше двух провинций от своей земли');
       room.handle(pa, { k: 'cmd', c: { k: 'found', x: far!.x, y: far!.y, r: 0, name: 'Дальний' } });
       expect(rejects().at(-1)?.text).toContain('своей земли');
       expect(w.towns.size).toBe(1);
@@ -143,6 +143,28 @@ describe('свои города', () => {
         }
       }
       expect(near).not.toBeNull();
+
+      // Единица — провинция: место в соседней провинции, но дальше трёх клеток от своей земли,
+      // по клеткам не прошло бы, по провинциям — проходит
+      let provFar: { x: number; y: number } | null = null;
+      for (let y = 4; y < 136 && !provFar; y++) {
+        for (let x = 4; x < 136; x++) {
+          if (placementError(w, 'townhall', x, y, 0, 0, 0, [first.id]) !== null) continue;
+          let byTiles = false;
+          for (let ty = y - 3; ty < y + 4 && !byTiles; ty++) {
+            for (let tx = x - 3; tx < x + 4; tx++) {
+              if (!inside(tx, ty)) continue;
+              const p = w.map.province[idx(tx, ty)];
+              if (p >= 0 && w.provOwner[p] === first.id) {
+                byTiles = true;
+                break;
+              }
+            }
+          }
+          if (!byTiles) provFar = { x, y };
+        }
+      }
+      expect(provFar).not.toBeNull();
 
       // Годное место, но без денег — отказ
       first.gold = 50;
