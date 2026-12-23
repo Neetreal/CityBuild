@@ -136,26 +136,32 @@ function receive(m: ServerMsg) {
     case 'delta': {
       const g = S.game.now;
       if (!g) return;
-      const had = !!S.town.value;
+      const prev = S.town.value?.id ?? 0;
       g.delta(m);
       if (m.towns || m.b || m.bx || m.c || m.cx) refresh(g);
-      for (const l of m.log ?? []) if (!l.town || l.town === S.town.value?.id) S.addLine({ log: l });
-      if (!had && S.town.value) {
-        S.site.value = null;
-        S.setTool({ k: 'look' });
-        way.enter(S.room.value);
-        events.world(g, false);
-      }
+      const active = S.town.value?.id ?? 0;
+      const mine = S.self.value?.towns;
+      // Ленты городов: свои города видно всегда, чужие — только когда в них строишь
+      for (const l of m.log ?? []) if (!l.town || l.town === active || mine?.includes(l.town)) S.addLine({ log: l });
+      townArrived(g, prev);
       return;
     }
     case 'speed':
       if (S.game.now) S.game.now.speed = m.v;
       S.speed.value = m.v;
       return;
-    case 'players':
+    case 'players': {
       S.players.value = m.list;
       for (const id of cursors.keys()) if (!m.list.some((p) => p.id === id && p.online)) cursors.delete(id);
+      const g = S.game.now;
+      if (g) {
+        // Город мог появиться или я мог переключиться в другой
+        const prev = S.town.value?.id ?? 0;
+        refresh(g);
+        townArrived(g, prev);
+      }
       return;
+    }
     case 'chat':
       return S.addLine({ chat: { from: m.from, color: m.color, text: m.text } });
     case 'ping':
@@ -177,11 +183,21 @@ function receive(m: ServerMsg) {
 }
 
 function refresh(g: Game) {
-  const id = S.self.value?.town || g.towns.keys().next().value;
+  const id = S.self.value?.town ?? 0;
   S.town.value = (id && g.towns.get(id)) || null;
   const s = S.selected.value;
   if (s && !(s.k === 'b' ? g.buildings.has(s.id) : g.people.has(s.id))) S.selected.value = null;
   S.rev.value++;
+}
+
+/** Мой город появился или я переключился в другой: показать его и подъехать камерой. */
+function townArrived(g: Game, prev: number) {
+  const now = S.town.value?.id ?? 0;
+  if (!now || now === prev) return;
+  S.site.value = null;
+  S.setTool({ k: 'look' });
+  if (!prev) way.enter(S.room.value);
+  events.world(g, false);
 }
 
 // Вернулись на вкладку после сна — не ждём таймер

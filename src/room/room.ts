@@ -28,7 +28,10 @@ export interface Player {
   token: string;
   name: string;
   color: string;
+  /** В каком городе игрок сейчас строит. 0 — ещё не выбрал. */
   town: number;
+  /** Городы, которые этот игрок основал. */
+  towns: number[];
   ws: Conn | null;
 }
 
@@ -62,7 +65,8 @@ export class Room {
 
   static restore(f: RoomFile): Room {
     const room = new Room(f.code, load(f.world));
-    for (const p of f.players) room.players.set(p.id, { ...p, ws: null });
+    // В старых сохранениях поля towns ещё не было
+    for (const p of f.players) room.players.set(p.id, { ...p, towns: p.towns ?? [], ws: null });
     room.chat = f.chat;
     return room;
   }
@@ -82,13 +86,8 @@ export class Room {
 
   /** Что видно снаружи, до входа. */
   info(): RoomInfo {
-    const t = this.world.towns.values().next().value;
-    return { code: this.code, town: t?.name ?? null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name) };
-  }
-
-  /** Пока все игроки строят один город. Сама симуляция допускает сколько угодно. */
-  private get sharedTown(): number {
-    return this.world.towns.keys().next().value ?? 0;
+    const names = [...this.world.towns.values()].map((t) => t.name);
+    return { code: this.code, town: names.join(', ') || null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name) };
   }
 
   // --- Вход и выход ---
@@ -106,7 +105,7 @@ export class Room {
     if (!p) {
       if (this.online.length >= MAX_PLAYERS) return `В комнате уже ${MAX_PLAYERS} игроков`;
       const id = Math.max(0, ...this.players.keys()) + 1;
-      p = { id, token: newToken(), name, color: '', town: this.sharedTown, ws: null };
+      p = { id, token: newToken(), name, color: '', town: 0, towns: [], ws: null };
       this.players.set(id, p);
       // Давно ушедших забываем, чтобы список не рос бесконечно
       for (const q of this.players.values()) if (this.players.size > 40 && !q.ws && q !== p) this.players.delete(q.id);
@@ -115,7 +114,6 @@ export class Room {
     const taken = new Set(this.online.map((q) => q.color));
     const wish = (PLAYER_COLORS as readonly string[]).includes(hello.color) ? hello.color : PLAYER_COLORS[0];
     p.color = taken.has(wish) ? (PLAYER_COLORS.find((c) => !taken.has(c)) ?? wish) : wish;
-    p.town ||= this.sharedTown;
     // Сначала дослать накопленное остальным, чтобы снимок и дельты не пересеклись
     this.flush();
     p.ws = ws;
@@ -139,7 +137,7 @@ export class Room {
   }
 
   private playerList(): PlayerView[] {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, town: p.town, online: !!p.ws }));
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, town: p.town, towns: [...p.towns], online: !!p.ws }));
   }
 
   // --- Сообщения игрока ---
@@ -151,11 +149,11 @@ export class Room {
         const c = m.c;
         if (!c || typeof c !== 'object') return;
         if (c.k === 'found') {
-          if (this.sharedTown) return this.send(p, { k: 'reject', text: 'Город уже основан' });
           if (!okCell(c.x, c.y) || ![0, 1, 2, 3].includes(c.r)) return this.send(p, { k: 'reject', text: 'Неверное место' });
           const t = foundTown(w, clean(c.name, 24) || 'Новый город', p.color, c.x, c.y, c.r);
           if (typeof t === 'string') return this.send(p, { k: 'reject', text: t });
-          for (const q of this.players.values()) q.town ||= t.id;
+          p.towns.push(t.id);
+          p.town = t.id;
           this.broadcast({ k: 'players', list: this.playerList() });
         } else {
           const t = w.towns.get(p.town);
@@ -166,6 +164,12 @@ export class Room {
         this.hot = true;
         this.changed = true;
         this.touched = true;
+        return;
+      }
+      case 'switch': {
+        if (!w.towns.has(m.id) || p.town === m.id) return;
+        p.town = m.id;
+        this.broadcast({ k: 'players', list: this.playerList() });
         return;
       }
       case 'speed':

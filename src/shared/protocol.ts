@@ -119,7 +119,10 @@ export interface PlayerView {
   id: number;
   name: string;
   color: string;
+  /** В каком городе игрок сейчас строит. 0 — ещё не выбрал. */
   town: number;
+  /** Городы, которые этот игрок основал. */
+  towns: number[];
   online: boolean;
 }
 
@@ -156,7 +159,7 @@ export const MARK_STONE = 2;
 export const MARK_BERRIES = 4;
 
 /** Растёт, когда старая страница перестаёт понимать новый город и наоборот. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 /** Кто подключается. Ключ (token) возвращает игрока на его место после обрыва связи. */
 export interface Hello {
@@ -183,6 +186,8 @@ export type ClientMsg =
   /** Посмотреть на комнату, не входя. */
   | { k: 'look'; room: string }
   | { k: 'cmd'; c: Command }
+  /** Переключиться в другой город: свой или чужой. */
+  | { k: 'switch'; id: number }
   | { k: 'speed'; v: number }
   | { k: 'chat'; text: string }
   | { k: 'ping'; x: number; y: number }
