@@ -60,7 +60,7 @@ export function countTargets(g: Grid, kind: Kind, x: number, y: number, rot: num
 }
 
 /** Здание, как оно выглядит и на сервере (Building), и на клиенте (BuildingView). */
-type AnyBuilding = { kind?: Kind; k?: Kind; x: number; y: number; town?: number; t?: number };
+type AnyBuilding = { kind?: Kind; k?: Kind; x: number; y: number; town?: number; t?: number; lvl?: number };
 /** Мир, где видны здания — чтобы найти ратушу города. */
 export type WithBuildings = Grid & { buildings: { values(): IterableIterator<AnyBuilding> } };
 
@@ -214,17 +214,29 @@ export function roadError(g: Grid, i: number, town: number): string | null {
 /** Цена следующей провинции. */
 export const claimCost = (owned: number) => 40 + 20 * Math.max(0, owned - 3);
 
-/** Покупать землю дальше этого радиуса от ратуши нельзя. */
-export const CLAIM_RADIUS = 5;
+/** Уровень ратуши города: дальше этого числа провинций землю не покупают. */
+function hallLevel(g: WithBuildings, townId: number): number {
+  for (const b of g.buildings.values()) {
+    const kind = b.kind ?? b.k;
+    const owner = b.town ?? b.t;
+    if (kind === 'townhall' && owner === townId) return b.lvl ?? 1;
+  }
+  return 1;
+}
+
+const FAR = ['', 'одной', 'двух', 'трёх', 'четырёх'];
 
 export function claimError(g: WithBuildings, prov: number, town: number): string | null {
   const p = g.map.provinces[prov];
   if (!p) return 'Нет такой провинции';
   if (g.provOwner[prov] === town) return 'Это уже ваша земля';
   if (g.provOwner[prov]) return 'Землёй владеет другой город';
-  // Радиус от ратуши: сама её провинция в счёт не входит
+  // Радиус от ратуши равен её уровню; сама её провинция в счёт не входит
   const hall = hallProvince(g, town);
-  if (hall >= 0 && !reached(g, hall, prov, CLAIM_RADIUS)) return 'Не дальше пяти провинций от ратуши';
+  const lvl = hallLevel(g, town);
+  if (hall >= 0 && !reached(g, hall, prov, lvl)) {
+    return `Не дальше ${FAR[lvl] ?? lvl} провин${lvl === 1 ? 'ции' : 'ций'} от ратуши`;
+  }
   if (!p.near.some((n) => g.provOwner[n] === town)) return 'Провинция должна граничить с вашей';
   return null;
 }

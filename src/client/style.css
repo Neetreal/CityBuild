@@ -340,6 +340,7 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .mark.stop::after, .mark.who::after { rotate: 45deg; font: 700 20px/1 Philosopher, serif; color: var(--gold); content: '!'; }
 .mark.who::after { content: 'Zz'; font-size: 14px; }
 .nametag { translate: -50% -100%; padding: 2px 9px; border-radius: 5px; background: #22140edd; font-weight: 700; font-size: 16px; white-space: nowrap; }
+.halllvl { translate: -50% -100%; padding: 1px 8px; border-radius: 5px; background: #22140ed9; box-shadow: 0 0 0 2px var(--gold); color: var(--gold); font-weight: 700; font-size: 15px; white-space: nowrap; }
 .cursor { width: 0; height: 0; }
 .cursor::before { content: ''; position: absolute; left: 0; top: 0; width: 17px; height: 23px; background: var(--c); clip-path: polygon(0 0, 100% 62%, 47% 66%, 22% 100%); }
 .cursor span { position: absolute; left: 14px; top: 18px; padding: 1px 8px; border-radius: 5px; background: var(--c); color: #fff; font-weight: 700; font-size: 15px; white-space: nowrap; text-shadow: 0 1px 2px #0007; }

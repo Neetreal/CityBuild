@@ -55,6 +55,21 @@ export const CATEGORIES: { id: Category; name: string }[] = [
   { id: 'craft', name: 'Ремёсла' },
 ];
 
+/** Максимальный уровень ратуши: стартовый 1 плюс улучшение в каждую эпоху. */
+export const HALL_MAX = 4;
+/** Склад ратуша получает за каждый уровень выше первого. */
+export const HALL_CAP_STEP = 100;
+/**
+ * Улучшения ратуши: индекс 0 ведёт со 1-го уровня на 2-й и требует свою эпоху.
+ * Каждая эпоха — своё улучшение: сначала строительные ресурсы, потом железо,
+ * потом товары.
+ */
+export const HALL_UPGRADES: { era: 0 | 1 | 2; gold: number; cost: ResMap }[] = [
+  { era: 0, gold: 120, cost: { wood: 100, stone: 60, clay: 40 } },
+  { era: 1, gold: 250, cost: { iron: 40, tools: 20, stone: 60 } },
+  { era: 2, gold: 500, cost: { pottery: 60, ale: 40, tools: 30 } },
+];
+
 export interface Recipe {
   in: ResMap;
   out: ResMap;
@@ -88,7 +103,7 @@ export interface BuildingDef {
 
 export const BUILDINGS: Record<Kind, BuildingDef> = {
   townhall: {
-    name: 'Ратуша', desc: 'Сердце города: склад, очаг для бездомных и место сбора.',
+    name: 'Ратуша', desc: 'Сердце города: склад и место сбора. Улучшается за золото и ресурсы: +100 склада и покупка земли на провинцию дальше.',
     cat: 'town', w: 4, h: 4, cost: {}, work: 0, jobs: 0, cap: 200, prio: 0,
   },
   house: {

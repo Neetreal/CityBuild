@@ -57,5 +57,12 @@ export const RES_GROUPS: { id: ResDef['group']; name: string }[] = [
   { id: 'goods', name: 'Товары' },
 ];
 
+/** Родительный падеж после числительного: «60 камня», «40 глины». */
+export const RES_GEN: Record<Res, string> = {
+  wood: 'древесины', stone: 'камня', tools: 'инструментов', berries: 'ягод', fish: 'рыбы', meat: 'дичи',
+  turnip: 'репы', bread: 'хлеба', wheat: 'пшеницы', flour: 'муки', clay: 'глины', coal: 'угля',
+  ore: 'железной руды', iron: 'железа', pottery: 'керамики', ale: 'эля',
+};
+
 export const emptyRes = (): Record<Res, number> =>
   Object.fromEntries(RES.map((r) => [r, 0])) as Record<Res, number>;

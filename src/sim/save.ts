@@ -58,6 +58,8 @@ export function load(d: SaveData): World {
   const copy = structuredClone({ t: d.towns, b: d.buildings, c: d.citizens });
   for (const t of copy.t) w.towns.set(t.id, t);
   for (const b of copy.b) {
+    // У старых сохранений уровня может не быть — ратуша и дома начинаются с первого
+    if (!(b.lvl >= 1)) b.lvl = 1;
     w.buildings.set(b.id, b);
     for (const i of w.footTiles(b)) w.bat[i] = b.id;
   }
