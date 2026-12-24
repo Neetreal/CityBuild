@@ -1,10 +1,11 @@
 // Карточка выбранного здания или жителя.
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { BUILDINGS, HOUSE_LEVELS } from '../../shared/buildings';
+import { BUILDINGS, HALL_MAX, HALL_UPGRADES, HOUSE_LEVELS } from '../../shared/buildings';
 import { ADULT_AGE, AGE_PER_YEAR, TICKS_PER_YEAR } from '../../shared/config';
 import type { Act, BuildingView, TownView } from '../../shared/protocol';
-import { RESOURCES, type Res, type ResMap } from '../../shared/resources';
+import { RESOURCES, RES_GEN, type Res, type ResMap } from '../../shared/resources';
+import { ERAS, eraOf } from '../../shared/tech';
 import { plural } from '../../shared/text';
 import { statusOf } from '../control';
 import type { Person } from '../game';
@@ -81,7 +82,7 @@ function BuildingCard({ b, t }: { b: BuildingView; t: TownView }) {
       <header>
         <BuildPic k={b.k} lvl={b.lvl} size={58} />
         <div>
-          <h2>{d.name}{b.k === 'house' && b.done && <small> {b.lvl}-й уровень</small>}</h2>
+          <h2>{d.name}{(b.k === 'house' || b.k === 'townhall') && b.done && <small> {b.lvl}-й уровень</small>}</h2>
           {b.done ? d.jobs > 0 && <p class={b.st === 'ok' ? 'ok' : 'warn'}>{statusOf(b)}</p> : <p class="dim">Строится: {Math.round(b.p * 100)}%</p>}
         </div>
         <button class="square" title="Закрыть (Esc)" onClick={shut}><Icon n="close" /></button>
@@ -114,6 +115,7 @@ function BuildingCard({ b, t }: { b: BuildingView; t: TownView }) {
       {b.done && b.k === 'tradepost' && <button class="btn main" onClick={() => (S.panel.value = 'trade')}>Открыть торговлю</button>}
       {b.done && b.k === 'school' && <button class="btn" onClick={() => (S.panel.value = 'science')}>Открыть науку</button>}
       {b.done && !!d.cap && <button class="btn" onClick={() => (S.panel.value = 'stock')}>Посмотреть запасы</button>}
+      {b.done && b.k === 'townhall' && <Hall b={b} t={t} />}
       {(made.length > 0 || prev.length > 0) && (
         <p class="dim">За год: {made.length ? <Goods m={b.made} /> : 'пока ничего'}{prev.length > 0 && <>, за прошлый: <Goods m={b.madePrev} /></>}</p>
       )}
@@ -155,6 +157,34 @@ function Field({ b }: { b: BuildingView }) {
         ))}
       </div>
       <p class="dim">{b.crop === 'wheat' ? 'Пшеница идёт на муку и эль.' : 'Репу едят сразу.'} Засеяно {sown} из 25{ripe > 0 && `, созрело ${ripe}`}.</p>
+    </>
+  );
+}
+
+function Hall({ b, t }: { b: BuildingView; t: TownView }) {
+  const up = b.lvl < HALL_MAX ? HALL_UPGRADES[b.lvl - 1] : null;
+  const era = eraOf(t.techs);
+  const lack = up ? (Object.entries(up.cost) as [Res, number][]).filter(([r, n]) => (t.res[r] ?? 0) < n) : [];
+  const noEra = up ? era < up.era : false;
+  const noGold = up ? t.gold < up.gold : false;
+  const next: string[] = [];
+  if (up) {
+    if (noEra) next.push(`эпоха «${ERAS[up.era].name}»`);
+    if (noGold) next.push(`${up.gold} монет`);
+    for (const [r, n] of lack) next.push(`${n} ${RES_GEN[r]}`);
+  }
+  return (
+    <>
+      <p>Покупка земли: до {b.lvl} {plural(b.lvl, 'провинции', 'провинций', 'провинций')} от ратуши. Склад ратуши: {200 + 100 * (b.lvl - 1)}.</p>
+      {up ? (
+        <>
+          <p class="dim">До {b.lvl + 1}-го уровня: {up.gold} монет и <Goods m={t.res} need={up.cost} />.</p>
+          <button class="btn main" disabled={next.length > 0} onClick={() => command({ k: 'upgrade' })}>Улучшить ратушу</button>
+          {next.length > 0 && <p class="warn">Не хватает: {next.join(', ')}.</p>}
+        </>
+      ) : (
+        <p class="dim">Максимальный уровень: склад 500, покупка земли до 4 провинций.</p>
+      )}
     </>
   );
 }

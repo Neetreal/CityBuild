@@ -1,6 +1,6 @@
 // Состояние мира. Никаких обращений к сети или браузеру: только данные и правила.
 import { AGE_PER_YEAR, TICKS_PER_YEAR } from '../shared/config';
-import { BUILDINGS, HOUSE_LEVELS, doorTile, footprint, type Kind } from '../shared/buildings';
+import { BUILDINGS, HALL_CAP_STEP, HOUSE_LEVELS, doorTile, footprint, type Kind } from '../shared/buildings';
 import { labelRegions } from '../shared/motion';
 import { idx, type Grid } from '../shared/placement';
 import type { Act, Crop, LogEntry, MoveView, Status, Way } from '../shared/protocol';
@@ -299,7 +299,12 @@ export const avail = (t: Town, r: Res) => Math.floor(t.res[r] - (t.rsv[r] ?? 0))
 
 export function storageCap(w: World, t: Town): number {
   let cap = 0;
-  for (const b of w.buildingsOf(t.id)) if (b.done) cap += BUILDINGS[b.kind].cap ?? 0;
+  for (const b of w.buildingsOf(t.id)) {
+    if (!b.done) continue;
+    cap += BUILDINGS[b.kind].cap ?? 0;
+    // Каждый уровень ратуши сверх первого даёт +100 к складу
+    if (b.kind === 'townhall') cap += HALL_CAP_STEP * (b.lvl - 1);
+  }
   return cap;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClientMsg, Hello, ServerMsg } from '../src/shared/protocol';
+import type { ClientMsg, Command, Hello, ServerMsg } from '../src/shared/protocol';
 import { Room, type Conn, type Player } from '../src/room/room';
 import { hallProvince, hallSite, idx, inside, placementError } from '../src/shared/placement';
 import { World } from '../src/sim/world';
@@ -269,18 +269,21 @@ describe('провинции вокруг ратуши', () => {
     }
   });
 
-  it('землю покупают не дальше пяти провинций от ратуши', () => {
-    // На этой карте от ратушки ровно шесть провинций по цепочке — радиус покупки успевает упереться
+  it('землю покупают не дальше уровня ратуши, а ратушу улучшают по эпохам', () => {
+    // На этой карте от ратушки есть цепочка провинций длиной шесть
     const w = new World('города');
     const room = new Room('ПОКУПКА', w);
     const a = new Wire();
     const pa = room.join(a, hello('Аня')) as Player;
     const rejects = () => a.box.filter((m) => m.k === 'reject');
+    const cmd = (c: Command) => room.handle(pa, { k: 'cmd', c });
     try {
       const at = hallSite(w, w.map.starts[0])!;
-      room.handle(pa, { k: 'cmd', c: { k: 'found', x: at.x, y: at.y, r: 0, name: 'Яр' } });
+      cmd({ k: 'found', x: at.x, y: at.y, r: 0, name: 'Яр' });
       const t = [...w.towns.values()][0];
-      t.gold = 9999;
+      const hallB = w.buildings.get(t.hall)!;
+      t.gold = 99999;
+      Object.assign(t.res, { wood: 999, stone: 999, clay: 999, iron: 999, tools: 999, pottery: 999, ale: 999 });
       const hall = hallProvince(w, t.id);
       // Кратчайший путь по соседним провинциям до шестой
       const parent = new Map<number, number>([[hall, -1]]);
@@ -303,20 +306,49 @@ describe('провинции вокруг ратуши', () => {
       expect(six).not.toBeNull();
       const path: number[] = [];
       for (let p = six!; p !== -1; p = parent.get(p)!) path.unshift(p); // path[0] — провинция ратуши
-      // Пять провинций по очереди покупаются
-      for (const prov of path.slice(1, 6)) {
-        if (w.provOwner[prov] === t.id) continue;
-        const before = rejects().length;
-        room.handle(pa, { k: 'cmd', c: { k: 'claim', p: prov } });
-        expect(rejects()).toHaveLength(before);
-        expect(w.provOwner[prov]).toBe(t.id);
-      }
-      // Шестая — отказ
-      const before = rejects().length;
-      room.handle(pa, { k: 'cmd', c: { k: 'claim', p: six! } });
-      expect(rejects()).toHaveLength(before + 1);
-      expect(rejects().at(-1)?.text).toBe('Не дальше пяти провинций от ратуши');
-      expect(w.provOwner[six!]).toBe(0);
+
+      // Уровень 1: покупается только первое кольцо, дальше — отказ с номером радиуса
+      if (w.provOwner[path[1]] !== t.id) cmd({ k: 'claim', p: path[1] });
+      expect(w.provOwner[path[1]]).toBe(t.id);
+      cmd({ k: 'claim', p: path[2] });
+      expect(rejects().at(-1)?.text).toBe('Не дальше одной провинции от ратуши');
+      expect(w.provOwner[path[2]]).toBe(0);
+
+      // Улучшение до 2-го уровня: эпоха «Тёмные века» — стартовая, хватает ресурсов
+      cmd({ k: 'upgrade' });
+      expect(hallB.lvl).toBe(2);
+      expect(w.buildings.get(t.hall)!.lvl).toBe(2);
+      cmd({ k: 'claim', p: path[2] });
+      expect(w.provOwner[path[2]]).toBe(t.id);
+      cmd({ k: 'claim', p: path[3] });
+      expect(rejects().at(-1)?.text).toBe('Не дальше двух провинций от ратуши');
+
+      // 3-й уровень требует Средневековья: три технологий Тёмных веков
+      cmd({ k: 'upgrade' });
+      expect(rejects().at(-1)?.text).toBe('Откроется в эпохе «Средневековье»');
+      t.techs.push('farming', 'forestry', 'pottery');
+      cmd({ k: 'upgrade' });
+      expect(hallB.lvl).toBe(3);
+      cmd({ k: 'claim', p: path[3] });
+      expect(w.provOwner[path[3]]).toBe(t.id);
+      cmd({ k: 'claim', p: path[4] });
+      expect(rejects().at(-1)?.text).toBe('Не дальше трёх провинций от ратуши');
+
+      // 4-й уровень требует Расцвета: четыре технологии Средневековья
+      cmd({ k: 'upgrade' });
+      expect(rejects().at(-1)?.text).toBe('Откроется в эпохе «Расцвет»');
+      t.techs.push('milling', 'carts', 'brewing', 'writing');
+      cmd({ k: 'upgrade' });
+      expect(hallB.lvl).toBe(4);
+      cmd({ k: 'claim', p: path[4] });
+      expect(w.provOwner[path[4]]).toBe(t.id);
+      cmd({ k: 'claim', p: path[5] });
+      expect(rejects().at(-1)?.text).toBe('Не дальше четырёх провинций от ратуши');
+      expect(w.provOwner[path[5]]).toBe(0);
+
+      // Больше улучшать нечего
+      cmd({ k: 'upgrade' });
+      expect(rejects().at(-1)?.text).toBe('Ратуша уже максимального уровня');
     } finally {
       room.leave(pa, a);
     }

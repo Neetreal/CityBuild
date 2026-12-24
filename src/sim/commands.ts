@@ -1,11 +1,11 @@
 // Команды игроков. Клиенту не доверяем: каждая проверяется здесь.
 import { SIZE, setSize } from '../shared/config';
-import { BRIDGE_COST, BUILDINGS, Obj, ROAD_COST, isTree, type Kind } from '../shared/buildings';
+import { BRIDGE_COST, BUILDINGS, HALL_MAX, HALL_UPGRADES, Obj, ROAD_COST, isTree, type Kind } from '../shared/buildings';
 import { deal } from '../shared/market';
 import { claimCost, claimError, idx, inside, ownerAt, placementError, roadError } from '../shared/placement';
 import { MARK_BERRIES, MARK_STONE, MARK_TREES, type Command } from '../shared/protocol';
-import { RES, RESOURCES, type Res } from '../shared/resources';
-import { TECH, canResearch } from '../shared/tech';
+import { RES, RESOURCES, RES_GEN, type Res } from '../shared/resources';
+import { ERAS, TECH, canResearch, eraOf } from '../shared/tech';
 import { isWater } from '../shared/worldgen';
 import { razeBuilding, startBuilding } from './towns';
 import { avail, storageCap, tradeLeft, type Town, type World } from './world';
@@ -118,6 +118,24 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       w.provOwner[cmd.p] = t.id;
       w.ch.provinces = true;
       w.log(t, 'good', `${who}: присоединена новая провинция`, w.map.provinces[cmd.p]);
+      return null;
+    }
+    case 'upgrade': {
+      const b = w.buildings.get(t.hall);
+      if (!b || !b.done || b.kind !== 'townhall') return 'Ратуша не готова';
+      if (b.lvl >= HALL_MAX) return 'Ратуша уже максимального уровня';
+      const up = HALL_UPGRADES[b.lvl - 1];
+      if (eraOf(t.techs) < up.era) return `Откроется в эпохе «${ERAS[up.era].name}»`;
+      if (t.gold < up.gold) return `Нужно ${up.gold} монет`;
+      const lack = (Object.entries(up.cost) as [Res, number][]).filter(([r, n]) => avail(t, r) < n);
+      if (lack.length) {
+        return `Не хватает: ${lack.map(([r, n]) => `${n} ${RES_GEN[r]}`).join(', ')}`;
+      }
+      t.gold -= up.gold;
+      for (const [r, n] of Object.entries(up.cost) as [Res, number][]) t.res[r] -= n;
+      b.lvl++;
+      w.touch(b);
+      w.log(t, 'good', `Ратуша улучшена до ${b.lvl}-го уровня`, b);
       return null;
     }
     case 'staff': {

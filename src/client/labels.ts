@@ -73,11 +73,13 @@ export class Labels {
   private readonly people: Pool;
   private readonly marks: Pool;
   private readonly names: Pool;
+  private readonly levels: Pool;
 
   constructor(private readonly view: View, root: HTMLElement) {
     this.marks = new Pool(root, 'mark');
     this.names = new Pool(root, 'nametag');
     this.people = new Pool(root, 'cursor');
+    this.levels = new Pool(root, 'halllvl');
   }
 
   update() {
@@ -96,6 +98,13 @@ export class Labels {
             if (t.pic) el.append(img(t.pic));
           });
         }
+      }
+      // Уровень ратуши — постоянная подпись над шпилем, видна всегда
+      for (const b of g.buildings.values()) {
+        if (b.k !== 'townhall' || !b.done) continue;
+        const y = view.ground.buildingLevel('townhall', b.x, b.y, b.r) + 5.7;
+        const p = view.project(b.x + 2, y, b.y + 2);
+        if (p) this.levels.put(`l${b.id}`, p[0], p[1], String(b.lvl), (el) => (el.textContent = `ур. ${b.lvl}`));
       }
       const s = S.selected.value;
       const who = s?.k === 'c' ? g.people.get(s.id) : undefined;
@@ -120,6 +129,7 @@ export class Labels {
     this.marks.sweep();
     this.names.sweep();
     this.people.sweep();
+    this.levels.sweep();
   }
 
   private readonly at = new Map<number, [number, number]>();

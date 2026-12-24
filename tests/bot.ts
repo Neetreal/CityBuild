@@ -1,10 +1,11 @@
 // Простой игрок-бот: проверяет, что экономика сходится и город переживает зимы.
-import { BUILDINGS, footprint, type Kind } from '../src/shared/buildings';
+import { BUILDINGS, HALL_MAX, HALL_UPGRADES, footprint, type Kind } from '../src/shared/buildings';
 import { claimCost, claimError, countTargets, hallSite, idx, placementError, roadLine } from '../src/shared/placement';
-import { canResearch, type TechId } from '../src/shared/tech';
+import type { Res } from '../src/shared/resources';
+import { canResearch, eraOf, type TechId } from '../src/shared/tech';
 import { run, ownedProvinces } from '../src/sim/commands';
 import { foundTown, step } from '../src/sim/towns';
-import { bedsOf, foodTotal, type Town, World } from '../src/sim/world';
+import { avail, bedsOf, foodTotal, type Town, World } from '../src/sim/world';
 
 const ORDER: TechId[] = [
   'farming', 'forestry', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'charcoal', 'gardens',
@@ -109,6 +110,13 @@ export class Bot {
     if (want('garden', Math.floor(pop / 15))) return;
     let k = 0;
     for (const b of w.buildingsOf(t.id)) if (b.kind === 'field' && t.techs.includes('milling')) run(w, t, { k: 'crop', id: b.id, c: k++ % 2 ? 'turnip' : 'wheat' }, 'Бот');
+    // Улучшение ратуши покупаем раньше продаж: радиус покупки земли равен уровню,
+    // а продажа излишков не должна съесть материалы улучшения
+    if (hall.lvl < HALL_MAX) {
+      const up = HALL_UPGRADES[hall.lvl - 1];
+      const lack = (Object.entries(up.cost) as [Res, number][]).some(([r, n]) => avail(t, r) < n);
+      if (eraOf(t.techs) >= up.era && t.gold >= up.gold && !lack) run(w, t, { k: 'upgrade' }, 'Бот');
+    }
     // Излишки продаём, инструменты докупаем
     for (const r of ['wood', 'pottery', 'stone', 'fish', 'turnip'] as const) {
       if (t.res[r] > 160) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');

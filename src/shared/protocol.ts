@@ -146,6 +146,7 @@ export type Command =
   | { k: 'unroad'; tiles: number[] }
   | { k: 'mark'; x0: number; y0: number; x1: number; y1: number; what: number; on: boolean }
   | { k: 'claim'; p: number }
+  | { k: 'upgrade' }
   | { k: 'staff'; id: number; n: number }
   | { k: 'prio'; id: number; on: boolean }
   | { k: 'crop'; id: number; c: Crop }
