@@ -21,7 +21,7 @@ export interface Province {
 export interface MapData {
   seed: string;
   size: number;
-  /** Сторона клетки провинций: 24 у новых карт, 12 у старых сохранений. */
+  /** Сторона клетки провинций: 16 у новых карт, 12 и 24 у старых сохранений. */
   provS: number;
   /** Высоты вершин, (size+1)². */
   height: Float32Array;
@@ -48,13 +48,15 @@ const smooth = (v: number) => {
 export const isLand = (t: number) => t === Terrain.sand || t === Terrain.grass;
 export const isWater = (t: number) => t <= Terrain.shallow;
 
-export const PROV_S = 24;
+export const PROV_S = 16;
 export const PROV_S_OLD = 12;
+/** Все ячейки, что были у карт: смена PROV_S добавляет сюда прежнюю, старые карты не должны пересобраться. */
+const PAST_PROV_S = new Set([PROV_S_OLD, 24, PROV_S]);
 
 export function generateMap(seed: string, size?: number, provS?: number): MapData {
   const N = mapSize(size);
-  // Старые сохранения просят ячейку 12 — их карты обязаны собраться байт в байт
-  const S = provS === PROV_S_OLD ? PROV_S_OLD : PROV_S;
+  // Старые сохранения просят прежнюю ячейку — их карты обязаны собраться байт в байт
+  const S = provS != null && PAST_PROV_S.has(provS) ? provS : PROV_S;
   setSize(N);
   const V = N + 1;
   const base = hashString(seed);
@@ -369,13 +371,19 @@ function carveRivers(N: number, height: Float32Array, terrain: Uint8Array, noise
 }
 
 function makeProvinces(N: number, terrain: Uint8Array, warp: Noise, rng: Rng, S: number) {
-  const K = N / S;
+  const K = Math.ceil(N / S);
   const cx: number[] = [];
   const cy: number[] = [];
   for (let j = 0; j < K; j++) {
     for (let i = 0; i < K; i++) {
-      cx.push((i + 0.5 + rng.range(-0.34, 0.34)) * S);
-      cy.push((j + 0.5 + rng.range(-0.34, 0.34)) * S);
+      const w = Math.min(S, N - i * S);
+      const h = Math.min(S, N - j * S);
+      const r1 = rng.range(-0.34, 0.34);
+      const r2 = rng.range(-0.34, 0.34);
+      // Полная ячейка — тем же выражением, что и раньше: старые карты не меняются.
+      // Карты без кратной сетки (72 и 216 при клетке 16) добирают узкий последний ряд и столбец.
+      cx.push(w === S ? (i + 0.5 + r1) * S : i * S + (0.5 + r1) * w);
+      cy.push(h === S ? (j + 0.5 + r2) * S : j * S + (0.5 + r2) * h);
     }
   }
   const shore = distanceField(N, (i) => !isWater(terrain[i]), 4);

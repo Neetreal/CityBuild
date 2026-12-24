@@ -120,7 +120,7 @@ function receive(m: ServerMsg) {
       S.speed.value = m.speed;
       S.players.value = m.players;
       let g = S.game.now;
-      if (first || !g) g = new Game(m.seed, m.size, m.snap);
+      if (first || !g) g = new Game(m.seed, m.size, m.provS, m.snap);
       else g.load(m.snap);
       g.speed = m.speed;
       S.game.now = g;

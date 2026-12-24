@@ -119,7 +119,7 @@ export class Room {
     this.flush();
     p.ws = ws;
     this.send(p, {
-      k: 'welcome', you: p.id, token: p.token, room: this.code, seed: this.world.seed, size: this.world.map.size, speed: this.speed,
+      k: 'welcome', you: p.id, token: p.token, room: this.code, seed: this.world.seed, size: this.world.map.size, provS: this.world.map.provS, speed: this.speed,
       players: this.playerList(), snap: snapshot(this.world), chat: this.chat.slice(-30),
     });
     this.broadcast({ k: 'players', list: this.playerList() });

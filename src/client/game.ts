@@ -53,9 +53,9 @@ export class Game implements Grid {
   /** Только что законченные стройки: для вспышки пыли. */
   readonly finished: BuildingView[] = [];
 
-  constructor(readonly seed: string, size?: number, snap?: Snapshot) {
+  constructor(readonly seed: string, size?: number, provS?: number, snap?: Snapshot) {
     // generateMap выставляет SIZE — после него можно считать клеточные массивы
-    this.map = generateMap(seed, size);
+    this.map = generateMap(seed, size, provS);
     const n = this.map.size * this.map.size;
     this.road = new Uint8Array(n);
     this.mark = new Uint8Array(n);
