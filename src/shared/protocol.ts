@@ -160,7 +160,7 @@ export const MARK_STONE = 2;
 export const MARK_BERRIES = 4;
 
 /** Растёт, когда старая страница перестаёт понимать новый город и наоборот. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 /** Кто подключается. Ключ (token) возвращает игрока на его место после обрыва связи. */
 export interface Hello {
@@ -210,7 +210,7 @@ export interface Snapshot {
 }
 
 export type ServerMsg =
-  | { k: 'welcome'; you: number; token: string; room: string; seed: string; size?: number; speed: number; players: PlayerView[]; snap: Snapshot; chat: ChatLine[] }
+  | { k: 'welcome'; you: number; token: string; room: string; seed: string; size?: number; provS: number; speed: number; players: PlayerView[]; snap: Snapshot; chat: ChatLine[] }
   | {
       k: 'delta';
       tick: number;

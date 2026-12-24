@@ -5,6 +5,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { MAP_SIZES, MAX_PLAYERS, PLAYER_COLORS } from '../../shared/config';
 import type { RoomInfo } from '../../shared/protocol';
+import { PROV_S } from '../../shared/worldgen';
 import { plural } from '../../shared/text';
 import { command, createRoom, joinRoom } from '../net';
 import * as S from '../store';
@@ -234,7 +235,7 @@ export function Menu() {
                     type="button"
                     key={n}
                     aria-pressed={mapSize.value === n}
-                    title={`${n}×${n} клеток, провинции 24×24, около ${(n / 24) * (n / 24)} провинций`}
+                    title={`${n}×${n} клеток, провинции ${PROV_S}×${PROV_S}, около ${Math.ceil(n / PROV_S) ** 2} провинций`}
                     disabled={busy}
                     onClick={() => (mapSize.value = n)}
                   >
