@@ -4,7 +4,6 @@ import { isTree } from '../shared/buildings';
 import { walkable, type Grid } from '../shared/placement';
 import type { Way } from '../shared/protocol';
 
-const N = SIZE;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 const DIAG = 1.4142;
@@ -23,12 +22,12 @@ function tileCost(g: Grid, i: number): number {
 
 export class PathFinder {
   private gen = 0;
-  private seen = new Uint32Array(N * N);
-  private closed = new Uint32Array(N * N);
-  private cost = new Float32Array(N * N);
-  private from = new Int32Array(N * N);
-  private heap = new Int32Array(N * N * 8);
-  private key = new Float32Array(N * N * 8);
+  private seen = new Uint32Array(SIZE * SIZE);
+  private closed = new Uint32Array(SIZE * SIZE);
+  private cost = new Float32Array(SIZE * SIZE);
+  private from = new Int32Array(SIZE * SIZE);
+  private heap = new Int32Array(SIZE * SIZE * 8);
+  private key = new Float32Array(SIZE * SIZE * 8);
   private n = 0;
 
   private push(i: number, k: number) {
@@ -68,8 +67,8 @@ export class PathFinder {
 
   /** Клетки от старта до цели включительно или null. */
   find(g: Grid, sx: number, sy: number, tx: number, ty: number): number[] | null {
-    const start = sy * N + sx;
-    const goal = ty * N + tx;
+    const start = sy * SIZE + sx;
+    const goal = ty * SIZE + tx;
     if (start === goal) return [start];
     if (!walkable(g, goal)) return null;
     const gen = ++this.gen;
@@ -93,16 +92,16 @@ export class PathFinder {
         for (let k = i; k >= 0; k = from[k]) out.push(k);
         return out.reverse();
       }
-      const x = i % N;
-      const y = (i - x) / N;
+      const x = i % SIZE;
+      const y = (i - x) / SIZE;
       for (let d = 0; d < 8; d++) {
         const nx = x + DX[d];
         const ny = y + DY[d];
-        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-        const j = ny * N + nx;
+        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE) continue;
+        const j = ny * SIZE + nx;
         if (closed[j] === gen || !walkable(g, j)) continue;
         // Не срезаем углы через воду и скалы
-        if (d > 3 && (!walkable(g, y * N + nx) || !walkable(g, ny * N + x))) continue;
+        if (d > 3 && (!walkable(g, y * SIZE + nx) || !walkable(g, ny * SIZE + x))) continue;
         const c = cost[i] + tileCost(g, j) * (d > 3 ? DIAG : 1);
         if (seen[j] === gen && c >= cost[j]) continue;
         seen[j] = gen;
@@ -126,8 +125,8 @@ export class PathFinder {
     let px = fx;
     let py = fy;
     for (let k = 1; k < cells.length; k++) {
-      const x = cells[k] % N;
-      const y = (cells[k] - x) / N;
+      const x = cells[k] % SIZE;
+      const y = (cells[k] - x) / SIZE;
       const dx = x - px;
       const dy = y - py;
       const pace = Math.min(tileCost(g, cells[k]), 1.8) * WALK_TICKS;

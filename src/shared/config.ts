@@ -1,7 +1,24 @@
 // Общие константы игры. Меняйте темп и размеры здесь.
 
-/** Сторона квадратной карты в клетках. */
-export const SIZE = 144;
+/**
+ * Сторона карты текущего мира в клетках. Меняется при создании и загрузке мира
+ * (setSize внутри generateMap), а все входы в симуляцию — step, run, save, load —
+ * выставляют размер своего мира заново. Симуляция синхронная, поэтому в одном
+ * процессе могут жить миры разных размеров.
+ */
+export let SIZE = 144;
+
+/** Доступные размеры карт: маленькая, средняя, большая. */
+export const MAP_SIZES = [72, 144, 216] as const;
+
+/** Только известный размер, иначе средний. */
+export function mapSize(v: unknown): number {
+  return (MAP_SIZES as readonly number[]).includes(Number(v)) ? Number(v) : 144;
+}
+
+export function setSize(n: number) {
+  SIZE = n;
+}
 
 /** Симуляция делает 10 шагов в секунду на скорости x1. */
 export const TICKS_PER_SEC = 10;

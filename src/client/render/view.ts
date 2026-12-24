@@ -14,7 +14,6 @@ import { People } from './people';
 import { TownLayer } from './town';
 import { Water } from './water';
 
-const N = SIZE;
 const DEG = Math.PI / 180;
 const MIN = 7;
 const MAX = 105;
@@ -65,8 +64,8 @@ export class View {
   myTown = 0;
 
   /** Куда смотрит камера: текущее положение и цель, к которой она плывёт. */
-  readonly rig = { x: N / 2, z: N / 2, y: 0, dist: 46, yaw: 0.6, tilt: 0 };
-  readonly goal = { x: N / 2, z: N / 2, dist: 46, yaw: 0.6, tilt: 0 };
+  readonly rig = { x: SIZE / 2, z: SIZE / 2, y: 0, dist: 46, yaw: 0.6, tilt: 0 };
+  readonly goal = { x: SIZE / 2, z: SIZE / 2, dist: 46, yaw: 0.6, tilt: 0 };
 
   /** Невидимая модель для точной проверки попадания. */
   private readonly probe = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
@@ -127,6 +126,13 @@ export class View {
 
   /** Показать мир: в меню — пустая карта, в игре — город. */
   show(game: Game) {
+    // Другая карта — центр орбиты переехал в новый центр мира
+    const changed = this.game !== game;
+    if (changed) {
+      const h = game.map.size / 2;
+      this.rig.x = this.goal.x = h;
+      this.rig.z = this.goal.z = h;
+    }
     for (const l of this.layers) this.scene.remove(l);
     if (this.ground) {
       this.ground.mesh.geometry.dispose();
@@ -141,7 +147,7 @@ export class View {
     this.people = new People(game, this.ground);
     this.layers = [this.ground.mesh, this.water.mesh, this.nature.group, this.town.group, this.people.group];
     this.scene.add(...this.layers);
-    for (let i = 0; i < N * N; i++) game.dirtyTiles.add(i);
+    for (let i = 0; i < SIZE * SIZE; i++) game.dirtyTiles.add(i);
     game.dirtyRoads = game.dirtyBuildings = game.dirtyMarks = game.dirtyProvinces = true;
   }
 
@@ -156,8 +162,8 @@ export class View {
 
   pan(dx: number, dz: number, instant = false) {
     const g = this.goal;
-    g.x = Math.min(N - 3, Math.max(3, g.x + dx));
-    g.z = Math.min(N - 3, Math.max(3, g.z + dz));
+    g.x = Math.min(SIZE - 3, Math.max(3, g.x + dx));
+    g.z = Math.min(SIZE - 3, Math.max(3, g.z + dz));
     if (instant) {
       this.rig.x = g.x;
       this.rig.z = g.z;
@@ -200,7 +206,7 @@ export class View {
     const c = this.camera;
     const flat = Math.cos(pitch) * rig.dist;
     c.position.set(rig.x + Math.sin(rig.yaw) * flat, rig.y + 0.4 + Math.sin(pitch) * rig.dist, rig.z + Math.cos(rig.yaw) * flat);
-    const under = c.position.x > 0 && c.position.z > 0 && c.position.x < N && c.position.z < N ? this.ground.heightAt(c.position.x, c.position.z) : WATER_Y;
+    const under = c.position.x > 0 && c.position.z > 0 && c.position.x < SIZE && c.position.z < SIZE ? this.ground.heightAt(c.position.x, c.position.z) : WATER_Y;
     c.position.y = Math.max(c.position.y, under + 1.6);
     c.lookAt(rig.x, rig.y + 0.4, rig.z);
     c.near = Math.max(0.4, rig.dist * 0.08);
@@ -291,7 +297,7 @@ export class View {
     this.light(dt);
 
     const cold = temperature(g.time) < COLD_AT;
-    if (g.dirtyBuildings && this.ground.flatten()) for (let i = 0; i < N * N; i++) g.dirtyTiles.add(i);
+    if (g.dirtyBuildings && this.ground.flatten()) for (let i = 0; i < SIZE * SIZE; i++) g.dirtyTiles.add(i);
     if (g.dirtyRoads || g.dirtyBuildings) this.ground.repaint();
     if (g.dirtyRoads) this.town.updateRoads();
     if (g.dirtyTiles.size) {

@@ -225,7 +225,7 @@ describe('город в браузере', () => {
     await old.send({ k: 'join', room, ...hello('Старый'), v: PROTOCOL - 1 });
     expect(old.first('fail')!.text).toContain('Обновите страницу');
     await me.close();
-    browser.files.set(room, browser.files.get(room)!.replace('"world":{"v":1', '"world":{"v":99'));
+    browser.files.set(room, browser.files.get(room)!.replace(/"world":\{"v":\d+/, '"world":{"v":99'));
     expect(await tab.answer<Taken>({ k: 'take', code: room })).toBe('broken');
     expect(browser.held.size).toBe(0);
   });

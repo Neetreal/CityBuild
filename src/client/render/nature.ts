@@ -10,9 +10,7 @@ import { Instances, place, rand } from './instances';
 import { Kit } from './kit';
 import { U, makeDepth, makeMaterial } from './materials';
 
-const N = SIZE;
 const CH = 36;
-const PER = N / CH;
 
 const LEAF = { glow: 1, tint: 1 };
 
@@ -143,6 +141,8 @@ const inst = [{ name: 'aInst', size: 4 }];
 const m4 = new THREE.Matrix4();
 
 export class Nature {
+  /** Чанков по стороне: зависит от размера карты текущего мира. */
+  private readonly PER = SIZE / CH;
   readonly group = new THREE.Group();
   private readonly decor = new THREE.Group();
   private readonly layers: { obj: number; sets: Instances[] }[] = [];
@@ -157,9 +157,9 @@ export class Nature {
     ];
     for (const [obj, geo] of geos) {
       const sets: Instances[] = [];
-      for (let c = 0; c < PER * PER; c++) {
-        const cx = ((c % PER) + 0.5) * CH;
-        const cz = (Math.floor(c / PER) + 0.5) * CH;
+      for (let c = 0; c < this.PER * this.PER; c++) {
+        const cx = ((c % this.PER) + 0.5) * CH;
+        const cz = (Math.floor(c / this.PER) + 0.5) * CH;
         const bounds = new THREE.Sphere(new THREE.Vector3(cx, 1, cz), CH * 0.72 + 3);
         sets.push(new Instances(this.group, geo, leaf, inst, { cast: true, receive: true, depth: leafDepth, bounds }));
       }
@@ -176,8 +176,8 @@ export class Nature {
   private crags(mat: THREE.Material, depth: THREE.Material) {
     const { map } = this.game;
     const list: [number, number, number, number][] = [];
-    for (let y = 1; y < N - 1; y++) {
-      for (let x = 1; x < N - 1; x++) {
+    for (let y = 1; y < SIZE - 1; y++) {
+      for (let x = 1; x < SIZE - 1; x++) {
         const i = idx(x, y);
         if (map.terrain[i] !== Terrain.rock || rand(i, 80) > 0.3) continue;
         const px = x + rand(i, 81);
@@ -209,18 +209,18 @@ export class Nature {
       s.vertexShader = s.vertexShader
         .replace('attribute vec3 aFx;', 'attribute vec3 aFx;\nuniform sampler2D uPaint;\nuniform float uSnow;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-vec4 ptv = texture2D(uPaint, instanceMatrix[3].xz / ${N}.0);
+vec4 ptv = texture2D(uPaint, instanceMatrix[3].xz / ${SIZE}.0);
 transformed *= step(ptv.r + ptv.g, 0.12) * (1.0 - 0.8 * uSnow);
 if (aFx.x > 2.5) transformed *= 1.0 - uAutumn;`);
     };
     mat.customProgramCacheKey = () => 'cb-decor';
     const kinds = [tuft(null), tuft('#f2e8d8'), tuft('#e7c24a'), tuft('#8f7fd0'), reed()];
-    const lists: { x: number; z: number; r: number }[][][] = kinds.map(() => Array.from({ length: PER * PER }, () => []));
-    for (let y = 1; y < N - 1; y++) {
-      for (let x = 1; x < N - 1; x++) {
+    const lists: { x: number; z: number; r: number }[][][] = kinds.map(() => Array.from({ length: this.PER * this.PER }, () => []));
+    for (let y = 1; y < SIZE - 1; y++) {
+      for (let x = 1; x < SIZE - 1; x++) {
         const i = idx(x, y);
         const t = map.terrain[i];
-        const c = Math.floor(y / CH) * PER + Math.floor(x / CH);
+        const c = Math.floor(y / CH) * this.PER + Math.floor(x / CH);
         if (t === Terrain.grass) {
           const n = rand(i, 1) < 0.55 ? 1 + Math.floor(rand(i, 2) * 2.4) : 0;
           for (let k = 0; k < n; k++) {
@@ -243,8 +243,8 @@ if (aFx.x > 2.5) transformed *= 1.0 - uAutumn;`);
     kinds.forEach((geo, k) => {
       lists[k].forEach((list, c) => {
         if (!list.length) return;
-        const cx = ((c % PER) + 0.5) * CH;
-        const cz = (Math.floor(c / PER) + 0.5) * CH;
+        const cx = ((c % this.PER) + 0.5) * CH;
+        const cz = (Math.floor(c / this.PER) + 0.5) * CH;
         const s = new Instances(this.decor, geo, mat, inst, { receive: true, bounds: new THREE.Sphere(new THREE.Vector3(cx, 0, cz), CH * 0.72 + 1) });
         s.begin(list.length);
         for (const q of list) {
@@ -264,11 +264,11 @@ if (aFx.x > 2.5) transformed *= 1.0 - uAutumn;`);
 
   update(dirty: Set<number>) {
     const chunks = new Set<number>();
-    for (const i of dirty) chunks.add(Math.floor(Math.floor(i / N) / CH) * PER + Math.floor((i % N) / CH));
+    for (const i of dirty) chunks.add(Math.floor(Math.floor(i / SIZE) / CH) * this.PER + Math.floor((i % SIZE) / CH));
     const { obj, amt } = this.game;
     for (const c of chunks) {
-      const x0 = (c % PER) * CH;
-      const y0 = Math.floor(c / PER) * CH;
+      const x0 = (c % this.PER) * CH;
+      const y0 = Math.floor(c / this.PER) * CH;
       const by = new Map<number, number[]>();
       for (let y = y0; y < y0 + CH; y++) {
         for (let x = x0; x < x0 + CH; x++) {
@@ -299,7 +299,7 @@ if (aFx.x > 2.5) transformed *= 1.0 - uAutumn;`);
 
   private spot(i: number): [number, number] {
     const loose = isTree(this.game.obj[i]) ? 0.5 : 0.24;
-    return [(i % N) + 0.5 + (rand(i, 8) - 0.5) * loose, Math.floor(i / N) + 0.5 + (rand(i, 9) - 0.5) * loose];
+    return [(i % SIZE) + 0.5 + (rand(i, 8) - 0.5) * loose, Math.floor(i / SIZE) + 0.5 + (rand(i, 9) - 0.5) * loose];
   }
 
   /** Красные ленты на помеченных деревьях и камнях. */

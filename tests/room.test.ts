@@ -270,7 +270,8 @@ describe('провинции вокруг ратуши', () => {
   });
 
   it('землю покупают не дальше пяти провинций от ратуши', () => {
-    const w = new World('покупка');
+    // На этой карте от ратушки ровно шесть провинций по цепочке — радиус покупки успевает упереться
+    const w = new World('города');
     const room = new Room('ПОКУПКА', w);
     const a = new Wire();
     const pa = room.join(a, hello('Аня')) as Player;
@@ -286,14 +287,14 @@ describe('провинции вокруг ратуши', () => {
       const dist = new Map<number, number>([[hall, 0]]);
       let front = [hall];
       let six: number | null = null;
-      while (front.length && six === null) {
+      while (front.length) {
         const next: number[] = [];
         for (const p of front) {
           for (const q of w.map.provinces[p].near) {
             if (dist.has(q)) continue;
             dist.set(q, (dist.get(p) ?? 0) + 1);
             parent.set(q, p);
-            if (dist.get(q) === 6) six = q;
+            if (six === null && dist.get(q) === 6) six = q;
             next.push(q);
           }
         }

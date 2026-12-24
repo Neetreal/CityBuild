@@ -11,7 +11,7 @@ type Maybe<T> = T | Promise<T>;
 /** Откуда берутся комнаты: с диска сервера или из памяти браузера. */
 export interface Lobby {
   /** null — места больше нет. Кому нельзя создавать комнаты, тому этот метод не дают. */
-  create?(seed: string): Maybe<Room | null>;
+  create?(seed: string, size?: number): Maybe<Room | null>;
   find(code: string): Maybe<Room | null>;
   /** Из комнаты вышел последний игрок. */
   empty?(room: Room): void;
@@ -46,7 +46,7 @@ export function session(conn: Conn, lobby: Lobby): Session {
     entering = true;
     try {
       const code = m.k === 'create' ? '' : String(m.room).toUpperCase();
-      const r = m.k === 'create' ? await lobby.create?.(seedFrom(m.seed)) : isCode(code) ? await lobby.find(code) : null;
+      const r = m.k === 'create' ? await lobby.create?.(seedFrom(m.seed), m.size) : isCode(code) ? await lobby.find(code) : null;
       // Пока искали комнату, игрок мог уйти
       if (closed) return;
       if (m.k === 'look') return say({ k: 'look', room: r?.info() ?? null });

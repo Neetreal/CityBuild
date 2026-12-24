@@ -8,10 +8,8 @@ import { Terrain, isLand, isWater } from '../../shared/worldgen';
 import type { Game } from '../game';
 import { CLOUDS, NOISE, U } from './materials';
 
-const N = SIZE;
 /** Вершин на клетку: сглаживает берега. */
 const SUB = 2;
-const V = N * SUB + 1;
 const PX = 8;
 
 /** Состояния клетки в слое разметки. */
@@ -19,8 +17,8 @@ export const Plan = { none: 0, ok: 85, bad: 170, target: 255 } as const;
 
 export class Ground {
   readonly mesh: THREE.Mesh;
-  private readonly base = new Float32Array(V * V);
-  private readonly height = new Float32Array(V * V);
+  private readonly base = new Float32Array((SIZE * SUB + 1) * (SIZE * SUB + 1));
+  private readonly height = new Float32Array((SIZE * SUB + 1) * (SIZE * SUB + 1));
   readonly depthTex: THREE.DataTexture;
   private readonly kind: THREE.DataTexture;
   private readonly own: THREE.DataTexture;
@@ -29,7 +27,7 @@ export class Ground {
   private readonly paint: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
   /** Ближайшая провинция для каждой клетки, чтобы границы доходили до воды. */
-  private readonly provExt = new Int16Array(N * N);
+  private readonly provExt = new Int16Array(SIZE * SIZE);
   private flatKey = '';
   readonly u = {
     uKind: { value: null as THREE.Texture | null },
@@ -55,26 +53,26 @@ export class Ground {
     this.height.set(this.base);
 
     const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(V * V * 3);
-    for (let j = 0; j < V; j++) {
-      for (let i = 0; i < V; i++) {
-        const k = (j * V + i) * 3;
+    const pos = new Float32Array((SIZE * SUB + 1) * (SIZE * SUB + 1) * 3);
+    for (let j = 0; j < (SIZE * SUB + 1); j++) {
+      for (let i = 0; i < (SIZE * SUB + 1); i++) {
+        const k = (j * (SIZE * SUB + 1) + i) * 3;
         pos[k] = i / SUB;
         pos[k + 2] = j / SUB;
       }
     }
-    const index = new Uint32Array((V - 1) * (V - 1) * 6);
+    const index = new Uint32Array(((SIZE * SUB + 1) - 1) * ((SIZE * SUB + 1) - 1) * 6);
     let q = 0;
-    for (let j = 0; j < V - 1; j++) {
-      for (let i = 0; i < V - 1; i++) {
-        const a = j * V + i;
+    for (let j = 0; j < (SIZE * SUB + 1) - 1; j++) {
+      for (let i = 0; i < (SIZE * SUB + 1) - 1; i++) {
+        const a = j * (SIZE * SUB + 1) + i;
         // Диагонали чередуются, чтобы склоны не выглядели гребёнкой
-        const t = (i + j) % 2 ? [a, a + V, a + 1, a + 1, a + V, a + V + 1] : [a, a + V, a + V + 1, a, a + V + 1, a + 1];
+        const t = (i + j) % 2 ? [a, a + (SIZE * SUB + 1), a + 1, a + 1, a + (SIZE * SUB + 1), a + (SIZE * SUB + 1) + 1] : [a, a + (SIZE * SUB + 1), a + (SIZE * SUB + 1) + 1, a, a + (SIZE * SUB + 1) + 1, a + 1];
         for (const v of t) index[q++] = v;
       }
     }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(V * V * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((SIZE * SUB + 1) * (SIZE * SUB + 1) * 3), 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
 
     const mat = new THREE.MeshLambertMaterial();
@@ -85,23 +83,23 @@ export class Ground {
     this.mesh.frustumCulled = false;
 
     const tex = (data: Uint8Array, linear: boolean) => {
-      const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+      const t = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
       t.magFilter = t.minFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
       t.needsUpdate = true;
       return t;
     };
-    this.kind = tex(new Uint8Array(N * N * 4), true);
-    this.own = tex(new Uint8Array(N * N * 4), true);
-    this.prov = tex(new Uint8Array(N * N * 4), false);
-    this.plan = tex(new Uint8Array(N * N * 4), false);
-    const half = new Uint16Array((N + 1) * (N + 1));
+    this.kind = tex(new Uint8Array(SIZE * SIZE * 4), true);
+    this.own = tex(new Uint8Array(SIZE * SIZE * 4), true);
+    this.prov = tex(new Uint8Array(SIZE * SIZE * 4), false);
+    this.plan = tex(new Uint8Array(SIZE * SIZE * 4), false);
+    const half = new Uint16Array((SIZE + 1) * (SIZE + 1));
     for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(map.height[i]);
-    this.depthTex = new THREE.DataTexture(half, N + 1, N + 1, THREE.RedFormat, THREE.HalfFloatType);
+    this.depthTex = new THREE.DataTexture(half, SIZE + 1, SIZE + 1, THREE.RedFormat, THREE.HalfFloatType);
     this.depthTex.magFilter = this.depthTex.minFilter = THREE.LinearFilter;
     this.depthTex.needsUpdate = true;
 
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = N * PX;
+    canvas.width = canvas.height = SIZE * PX;
     this.ctx = canvas.getContext('2d')!;
     this.paint = new THREE.CanvasTexture(canvas);
     this.paint.flipY = false;
@@ -128,38 +126,38 @@ export class Ground {
   /** Сплайн по узлам карты: берега и склоны становятся плавными. */
   private smoothHeights() {
     const src = this.game.map.height;
-    const S = N + 1;
-    const at = (x: number, y: number) => src[Math.min(N, Math.max(0, y)) * S + Math.min(N, Math.max(0, x))];
+    const S = SIZE + 1;
+    const at = (x: number, y: number) => src[Math.min(SIZE, Math.max(0, y)) * S + Math.min(SIZE, Math.max(0, x))];
     const cr = (a: number, b: number, c: number, d: number, t: number) =>
       b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-    for (let j = 0; j < V; j++) {
-      for (let i = 0; i < V; i++) {
+    for (let j = 0; j < (SIZE * SUB + 1); j++) {
+      for (let i = 0; i < (SIZE * SUB + 1); i++) {
         const x = i / SUB;
         const y = j / SUB;
         const xi = Math.floor(x);
         const yi = Math.floor(y);
         const row = (r: number) => cr(at(xi - 1, yi + r), at(xi, yi + r), at(xi + 1, yi + r), at(xi + 2, yi + r), x - xi);
-        this.base[j * V + i] = cr(row(-1), row(0), row(1), row(2), y - yi);
+        this.base[j * (SIZE * SUB + 1) + i] = cr(row(-1), row(0), row(1), row(2), y - yi);
       }
     }
   }
 
   heightAt(x: number, z: number): number {
-    const fx = Math.min(V - 1.001, Math.max(0, x * SUB));
-    const fz = Math.min(V - 1.001, Math.max(0, z * SUB));
+    const fx = Math.min((SIZE * SUB + 1) - 1.001, Math.max(0, x * SUB));
+    const fz = Math.min((SIZE * SUB + 1) - 1.001, Math.max(0, z * SUB));
     const i = Math.floor(fx);
     const j = Math.floor(fz);
     const u = fx - i;
     const v = fz - j;
     const h = this.height;
-    const a = j * V + i;
-    return (h[a] * (1 - u) + h[a + 1] * u) * (1 - v) + (h[a + V] * (1 - u) + h[a + V + 1] * u) * v;
+    const a = j * (SIZE * SUB + 1) + i;
+    return (h[a] * (1 - u) + h[a + 1] * u) * (1 - v) + (h[a + (SIZE * SUB + 1)] * (1 - u) + h[a + (SIZE * SUB + 1) + 1] * u) * v;
   }
 
   /** Высота, на которой стоит житель: земля или настил моста. */
   walkAt(x: number, z: number): number {
     const h = this.heightAt(x, z);
-    const i = idx(Math.min(N - 1, Math.max(0, Math.floor(x))), Math.min(N - 1, Math.max(0, Math.floor(z))));
+    const i = idx(Math.min(SIZE - 1, Math.max(0, Math.floor(x))), Math.min(SIZE - 1, Math.max(0, Math.floor(z))));
     return this.game.road[i] && isWater(this.game.map.terrain[i]) ? Math.max(h, WATER_Y + 0.24) : h;
   }
 
@@ -169,7 +167,7 @@ export class Ground {
     let n = 0;
     for (let j = y * SUB; j <= (y + h) * SUB; j++) {
       for (let i = x * SUB; i <= (x + w) * SUB; i++) {
-        s += this.base[j * V + i];
+        s += this.base[j * (SIZE * SUB + 1) + i];
         n++;
       }
     }
@@ -186,7 +184,7 @@ export class Ground {
     for (const b of list) {
       const [w, h] = footprint(b.k, b.r);
       const level = this.buildingLevel(b.k, b.x, b.y, b.r);
-      for (let j = b.y * SUB; j <= (b.y + h) * SUB; j++) for (let i = b.x * SUB; i <= (b.x + w) * SUB; i++) this.height[j * V + i] = level;
+      for (let j = b.y * SUB; j <= (b.y + h) * SUB; j++) for (let i = b.x * SUB; i <= (b.x + w) * SUB; i++) this.height[j * (SIZE * SUB + 1) + i] = level;
     }
     this.upload();
     return true;
@@ -198,13 +196,13 @@ export class Ground {
     const p = pos.array as Float32Array;
     const n = nor.array as Float32Array;
     const h = this.height;
-    for (let j = 0; j < V; j++) {
-      for (let i = 0; i < V; i++) {
-        const a = j * V + i;
+    for (let j = 0; j < (SIZE * SUB + 1); j++) {
+      for (let i = 0; i < (SIZE * SUB + 1); i++) {
+        const a = j * (SIZE * SUB + 1) + i;
         const l = h[i > 0 ? a - 1 : a];
-        const r = h[i < V - 1 ? a + 1 : a];
-        const u = h[j > 0 ? a - V : a];
-        const d = h[j < V - 1 ? a + V : a];
+        const r = h[i < (SIZE * SUB + 1) - 1 ? a + 1 : a];
+        const u = h[j > 0 ? a - (SIZE * SUB + 1) : a];
+        const d = h[j < (SIZE * SUB + 1) - 1 ? a + (SIZE * SUB + 1) : a];
         const nx = ((l - r) * SUB) / 2;
         const nz = ((u - d) * SUB) / 2;
         const len = Math.sqrt(nx * nx + 1 + nz * nz);
@@ -222,8 +220,8 @@ export class Ground {
   updateKind() {
     const { map, obj } = this.game;
     const d = this.kind.image.data as Uint8Array;
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
         const i = idx(x, y);
         const t = map.terrain[i];
         d[i * 4] = t <= Terrain.sand ? 255 : 0;
@@ -234,7 +232,7 @@ export class Ground {
           for (let dx = -1; dx <= 1; dx++) {
             const xx = x + dx;
             const yy = y + dy;
-            if (xx >= 0 && yy >= 0 && xx < N && yy < N && isTree(obj[idx(xx, yy)])) trees++;
+            if (xx >= 0 && yy >= 0 && xx < SIZE && yy < SIZE && isTree(obj[idx(xx, yy)])) trees++;
           }
         }
         d[i * 4 + 3] = Math.round((trees / 9) * 255);
@@ -247,13 +245,13 @@ export class Ground {
     const { province } = this.game.map;
     this.provExt.set(province);
     let front: number[] = [];
-    for (let i = 0; i < N * N; i++) if (province[i] >= 0) front.push(i);
+    for (let i = 0; i < SIZE * SIZE; i++) if (province[i] >= 0) front.push(i);
     for (let step = 0; step < 7 && front.length; step++) {
       const next: number[] = [];
       for (const i of front) {
-        const x = i % N;
-        for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) {
-          if (j >= 0 && j < N * N && this.provExt[j] < 0) {
+        const x = i % SIZE;
+        for (const j of [x > 0 ? i - 1 : -1, x < SIZE - 1 ? i + 1 : -1, i - SIZE, i + SIZE]) {
+          if (j >= 0 && j < SIZE * SIZE && this.provExt[j] < 0) {
             this.provExt[j] = this.provExt[i];
             next.push(j);
           }
@@ -264,7 +262,7 @@ export class Ground {
   }
 
   provinceAt(x: number, z: number): number {
-    if (x < 0 || z < 0 || x >= N || z >= N) return -1;
+    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE) return -1;
     return this.provExt[idx(Math.floor(x), Math.floor(z))];
   }
 
@@ -273,9 +271,9 @@ export class Ground {
     const p = this.prov.image.data as Uint8Array;
     const o = this.own.image.data as Uint8Array;
     const state = g.provOwner.map((owner, id) => (owner === town && town ? 1 : owner ? 2 : town && !claimError(g, id, town) ? 3 : 0));
-    const mine = new Float32Array(N * N);
-    const other = new Float32Array(N * N);
-    for (let i = 0; i < N * N; i++) {
+    const mine = new Float32Array(SIZE * SIZE);
+    const other = new Float32Array(SIZE * SIZE);
+    for (let i = 0; i < SIZE * SIZE; i++) {
       const id = this.provExt[i];
       p[i * 4] = id + 1;
       p[i * 4 + 1] = id < 0 ? 0 : state[id] * 80;
@@ -288,11 +286,11 @@ export class Ground {
     const blur = (a: Float32Array) => {
       for (let pass = 0; pass < 2; pass++) {
         const src = a.slice();
-        for (let y = 0; y < N; y++) {
-          for (let x = 0; x < N; x++) {
+        for (let y = 0; y < SIZE; y++) {
+          for (let x = 0; x < SIZE; x++) {
             let s = 0;
             for (let dy = -1; dy <= 1; dy++) {
-              for (let dx = -1; dx <= 1; dx++) s += src[idx(Math.min(N - 1, Math.max(0, x + dx)), Math.min(N - 1, Math.max(0, y + dy)))];
+              for (let dx = -1; dx <= 1; dx++) s += src[idx(Math.min(SIZE - 1, Math.max(0, x + dx)), Math.min(SIZE - 1, Math.max(0, y + dy)))];
             }
             a[idx(x, y)] = s / 9;
           }
@@ -301,7 +299,7 @@ export class Ground {
     };
     blur(mine);
     blur(other);
-    for (let i = 0; i < N * N; i++) {
+    for (let i = 0; i < SIZE * SIZE; i++) {
       o[i * 4] = Math.round(mine[i] * 255);
       o[i * 4 + 1] = Math.round(other[i] * 255);
       o[i * 4 + 3] = 255;
@@ -323,15 +321,15 @@ export class Ground {
     const { road, map } = game;
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, N * PX, N * PX);
+    ctx.fillRect(0, 0, SIZE * PX, SIZE * PX);
     ctx.globalCompositeOperation = 'lighten';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const onRoad = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && road[idx(x, y)] === 1;
+    const onRoad = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && road[idx(x, y)] === 1;
     const seg: number[][] = [];
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
         if (!onRoad(x, y) || isWater(map.terrain[idx(x, y)])) continue;
         const cx = x + 0.5;
         const cy = y + 0.5;
@@ -413,7 +411,7 @@ uniform float uTime, uSnow, uAutumn, uSpring, uCloud, uLand, uHoverProv, uFert, 
 uniform sampler2D uKind, uPaint, uOwn, uProv, uPlan;
 uniform vec3 uTownColor;
 uniform vec4 uCircle, uSelect;
-#define N ${N}.0
+#define SIZE ${SIZE}.0
 ${NOISE}
 ${CLOUDS}
 float boxDist(vec2 p, vec4 r, float round) {
@@ -421,7 +419,7 @@ float boxDist(vec2 p, vec4 r, float round) {
   vec2 d = abs(p - c) - h + round;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round;
 }
-float provId(vec2 p) { return floor(texture2D(uProv, p / N).r * 255.0 + 0.5); }`)
+float provId(vec2 p) { return floor(texture2D(uProv, p / SIZE).r * 255.0 + 0.5); }`)
         .replace('#include <color_fragment>', `
 vec2 P = vWPos.xz;
 float H = vWPos.y;
@@ -430,8 +428,8 @@ float mid = fbm2(P * 0.95 + 31.0);
 float fine = vnoise(P * 9.0);
 float blades = vnoise(vec2(P.x * 26.0 + mid * 3.0, P.y * 9.0));
 vec2 warp = (vec2(vnoise(P * 1.3), vnoise(P * 1.3 + 17.0)) - 0.5) * 1.1;
-vec4 kind = texture2D(uKind, (P + warp) / N);
-vec4 pt = texture2D(uPaint, P / N);
+vec4 kind = texture2D(uKind, (P + warp) / SIZE);
+vec4 pt = texture2D(uPaint, P / SIZE);
 
 // Трава: летом сочная, осенью выгорает; бедная почва желтее
 float lush = clamp(kind.b * 1.25 - 0.2 + (big - 0.5) * 0.5, 0.0, 1.0);
@@ -473,14 +471,14 @@ diffuseColor.rgb *= 1.0 - 0.5 * pt.b;`)
 {
   // Скалы гранёные, как и всё остальное; земля гладкая
   vec3 flatN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-  float rk = smoothstep(0.3, 0.7, texture2D(uKind, vWPos.xz / N).g + (1.0 - vWN.y) * 0.4);
+  float rk = smoothstep(0.3, 0.7, texture2D(uKind, vWPos.xz / SIZE).g + (1.0 - vWN.y) * 0.4);
   normal = normalize(mix(normal, flatN, rk * 0.85));
 }`)
         .replace('#include <opaque_fragment>', `
 outgoingLight *= cloudShade(P);
 float land = smoothstep(-0.26, -0.16, H);
 // Граница владений: тонкая линия и мягкая кайма внутрь
-vec2 ownT = texture2D(uOwn, P / N).rg;
+vec2 ownT = texture2D(uOwn, P / SIZE).rg;
 float ow = max(fwidth(ownT.x), 1e-4);
 float od = (ownT.x - 0.5) / ow;
 float rim = smoothstep(2.2, 0.8, abs(od - 0.6));
@@ -492,7 +490,7 @@ float ofill = smoothstep(0.78, 0.5, ownT.y) * step(0.5, ownT.y);
 outgoingLight = mix(outgoingLight, vec3(0.66, 0.27, 0.17), (orim * 0.9 + ofill * 0.16) * land);
 
 if (uFert > 0.0) {
-  float f = texture2D(uKind, P / N).b;
+  float f = texture2D(uKind, P / SIZE).b;
   vec3 heat = f < 0.5 ? mix(vec3(0.62, 0.16, 0.07), vec3(0.78, 0.55, 0.10), f * 2.0) : mix(vec3(0.78, 0.55, 0.10), vec3(0.12, 0.46, 0.10), f * 2.0 - 1.0);
   outgoingLight = mix(outgoingLight, heat, uFert * 0.45 * land * (1.0 - rocky) * (1.0 - sandy));
 }
@@ -506,7 +504,7 @@ if (uLand > 0.0) {
   edge = max(edge, step(0.5, abs(id - provId(pp - vec2(e, 0.0)))));
   edge = max(edge, step(0.5, abs(id - provId(pp + vec2(0.0, e)))));
   edge = max(edge, step(0.5, abs(id - provId(pp - vec2(0.0, e)))));
-  float st = floor(texture2D(uProv, pp / N).g * 255.0 / 80.0 + 0.5);
+  float st = floor(texture2D(uProv, pp / SIZE).g * 255.0 / 80.0 + 0.5);
   vec3 tone = outgoingLight;
   if (id > 0.5 && st < 0.5) tone = mix(vec3(dot(outgoingLight, vec3(0.33))), outgoingLight, 0.45) * 0.78;
   if (st > 1.5 && st < 2.5) tone = mix(outgoingLight, vec3(0.55, 0.12, 0.1), 0.3);
@@ -520,7 +518,7 @@ if (uCircle.w > 0.0) {
   float px = fwidth(d);
   outgoingLight = mix(outgoingLight, vec3(1.0), (smoothstep(px * 1.8, px * 0.6, abs(d)) * 0.9 + step(d, 0.0) * 0.09) * uCircle.w);
 }
-float plan = texture2D(uPlan, P / N).r;
+float plan = texture2D(uPlan, P / SIZE).r;
 if (plan > 0.1) {
   vec2 c = fract(P) - 0.5;
   float bd = max(abs(c.x), abs(c.y));

@@ -3,6 +3,7 @@
 import { MAX_PLAYERS, PLAYER_COLORS, SPEEDS, yearOf } from '../shared/config';
 import type { ChatLine, ClientMsg, Hello, PlayerView, RoomInfo, ServerMsg } from '../shared/protocol';
 import { okCell, run } from '../sim/commands';
+import { setSize } from '../shared/config';
 import { load, save, type SaveData } from '../sim/save';
 import { foundTown, step } from '../sim/towns';
 import { buildingView, citizenDetail, citizenView, snapshot, townView } from '../sim/views';
@@ -118,7 +119,7 @@ export class Room {
     this.flush();
     p.ws = ws;
     this.send(p, {
-      k: 'welcome', you: p.id, token: p.token, room: this.code, seed: this.world.seed, speed: this.speed,
+      k: 'welcome', you: p.id, token: p.token, room: this.code, seed: this.world.seed, size: this.world.map.size, speed: this.speed,
       players: this.playerList(), snap: snapshot(this.world), chat: this.chat.slice(-30),
     });
     this.broadcast({ k: 'players', list: this.playerList() });
@@ -143,6 +144,8 @@ export class Room {
   // --- Сообщения игрока ---
 
   handle(p: Player, m: ClientMsg) {
+    // Входящая команда может трогать клетки мира до шага — держим размер под этой комнатой
+    setSize(this.world.map.size);
     const w = this.world;
     switch (m.k) {
       case 'cmd': {

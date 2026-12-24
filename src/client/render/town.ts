@@ -14,7 +14,6 @@ import { makeDepth, makeMaterial } from './materials';
 import { HOUSE_VARIANTS, buildingModel, modelKey, sailsGeometry, scaffoldGeometry } from './models';
 import { C } from './parts';
 
-const N = SIZE;
 const m4 = new THREE.Matrix4();
 const tmpColor = new THREE.Color();
 const BLD = [{ name: 'aInst', size: 4 }, { name: 'aTown', size: 3 }];
@@ -265,9 +264,9 @@ export class TownLayer {
   updateRoads() {
     const { road, map } = this.game;
     const lists: [number, number, number][][] = [[], []];
-    const on = (x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && road[idx(x, y)] === 1;
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
+    const on = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && road[idx(x, y)] === 1;
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
         const i = idx(x, y);
         if (!road[i] || !isWater(map.terrain[i])) continue;
         const ew = +on(x - 1, y) + +on(x + 1, y);

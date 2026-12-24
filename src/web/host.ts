@@ -128,11 +128,11 @@ export class Host {
 
   /** Хозяин создаёт города и открывает свои. */
   private readonly owner: Lobby = {
-    create: async (seed) => {
+    create: async (seed, size) => {
       await this.shut();
       const code = await this.freshCode();
       this.free = await this.lock(code);
-      this.room = new Room(code, new World(seed));
+      this.room = new Room(code, new World(seed, { size }));
       return this.room;
     },
     find: (code) => this.opened(code),

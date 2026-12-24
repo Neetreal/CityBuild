@@ -3,8 +3,6 @@ import { SIZE } from './config';
 import { walkable, type Grid } from './placement';
 import type { Way } from './protocol';
 
-const N = SIZE;
-
 /** Где находится идущий в момент t. Общая формула для сервера и клиента. */
 export function along(path: Way[], t: number): [number, number] {
   const n = path.length;
@@ -25,16 +23,16 @@ export function labelRegions(g: Grid, out: Int16Array): void {
   out.fill(0);
   let id = 0;
   const stack: number[] = [];
-  for (let s = 0; s < N * N; s++) {
+  for (let s = 0; s < SIZE * SIZE; s++) {
     if (out[s] || !walkable(g, s)) continue;
     id++;
     out[s] = id;
     stack.push(s);
     while (stack.length) {
       const i = stack.pop()!;
-      const x = i % N;
-      for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) {
-        if (j >= 0 && j < N * N && !out[j] && walkable(g, j)) {
+      const x = i % SIZE;
+      for (const j of [x > 0 ? i - 1 : -1, x < SIZE - 1 ? i + 1 : -1, i - SIZE, i + SIZE]) {
+        if (j >= 0 && j < SIZE * SIZE && !out[j] && walkable(g, j)) {
           out[j] = id;
           stack.push(j);
         }
