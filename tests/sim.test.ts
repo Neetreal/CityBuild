@@ -100,6 +100,23 @@ describe('стройка', () => {
     expect(t.res.wood - wood).toBe(18);
     checkInvariants(w);
   });
+
+  it('углежог: без технологии строить нельзя, а дрова в нём дают уголь', () => {
+    const w = new World('углежог');
+    const t = settle(w);
+    const [x, y] = spotFor(w, t, 'charcoal');
+    expect(run(w, t, { k: 'build', b: 'charcoal', x, y, r: 0 }, 'тест')).toMatch(/углежжение/i);
+    t.techs.push('charcoal');
+    expect(run(w, t, { k: 'build', b: 'charcoal', x, y, r: 0 }, 'тест')).toBeNull();
+    const b = [...w.buildings.values()].find((q) => q.kind === 'charcoal')!;
+    for (let k = 0; k < 1500 && !b.done; k++) step(w);
+    expect(b.done).toBe(true);
+    if (t.res.wood < 20) t.res.wood = 50;
+    const before = t.res.coal;
+    for (let k = 0; k < 4000 && t.res.coal === before; k++) step(w);
+    expect(t.res.coal).toBeGreaterThan(before);
+    checkInvariants(w);
+  });
 });
 
 describe('город живёт', () => {

@@ -3,6 +3,7 @@ export const TECHS = [
   'forestry',
   'trade',
   'pottery',
+  'charcoal',
   'milling',
   'mining',
   'writing',
@@ -38,6 +39,7 @@ export const TECH: Record<TechId, TechDef> = {
   forestry: { name: 'Лесничество', desc: 'Лесники сажают новые деревья', era: 0, cost: 25, needs: [] },
   trade: { name: 'Торговые пути', desc: 'Торговый пост: покупка и продажа товаров', era: 0, cost: 35, needs: [] },
   pottery: { name: 'Гончарное дело', desc: 'Глина и керамика. Дома растут до 2-го уровня', era: 0, cost: 40, needs: [] },
+  charcoal: { name: 'Углежжение', desc: 'Углежог: дрова дают уголь для печей', era: 0, cost: 25, needs: [] },
 
   milling: { name: 'Помол зерна', desc: 'Мельница и пекарня: из пшеницы получается хлеб', era: 1, cost: 90, needs: ['farming'] },
   mining: { name: 'Горное дело', desc: 'Шахты с углём и железной рудой', era: 1, cost: 90, needs: [] },

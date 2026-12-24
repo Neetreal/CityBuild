@@ -39,6 +39,7 @@ export const KINDS = [
   'quarry',
   'claypit',
   'mine',
+  'charcoal',
   'potter',
   'brewery',
   'smelter',
@@ -166,6 +167,11 @@ export const BUILDINGS: Record<Kind, BuildingDef> = {
     name: 'Шахта', desc: 'Добывает уголь и руду. Сначала то, чего на складе меньше.',
     cat: 'raw', w: 3, h: 3, cost: { wood: 50, stone: 20 }, work: 480, jobs: 3, radius: 7, tech: 'mining',
     gather: { objs: [Obj.ore, Obj.coal], ticks: 60, amount: 4 }, prio: 2,
+  },
+  charcoal: {
+    name: 'Углежог', desc: 'Жжёт дрова в уголь. Надёжный уголь, даже если шахта стоит без угля.',
+    cat: 'raw', w: 2, h: 2, cost: { wood: 14 }, work: 140, jobs: 1, tech: 'charcoal',
+    recipe: { in: { wood: 5 }, out: { coal: 4 }, ticks: 150 }, prio: 2,
   },
 
   potter: {

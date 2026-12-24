@@ -7,7 +7,7 @@ import { foundTown, step } from '../src/sim/towns';
 import { bedsOf, foodTotal, type Town, World } from '../src/sim/world';
 
 const ORDER: TechId[] = [
-  'farming', 'forestry', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'gardens',
+  'farming', 'forestry', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'charcoal', 'gardens',
   'metallurgy', 'rotation', 'architecture', 'saws', 'guilds',
 ];
 
@@ -103,6 +103,7 @@ export class Bot {
     if (pop > 26 && want('tavern', 1)) return;
     if (pop > 26 && want('school', 1)) return;
     if (pop > 34 && want('mine', 1)) return;
+    if (this.count('smelter') + this.count('smithy') > 0 && want('charcoal', 1 + (pop > 70 ? 1 : 0))) return;
     if (pop > 34 && want('smelter', 1)) return;
     if (pop > 34 && want('smithy', 1)) return;
     if (want('garden', Math.floor(pop / 15))) return;
