@@ -687,11 +687,27 @@ const smithy: Make = (k) => {
   return { smoke: [chimney(k, 0.82, -0.52, 0.8, 1.66, C.brick, 0.12)] };
 };
 
+const charcoal: Make = (k) => {
+  // Насыпь угля: тлеющая середина, поверх тёмный пласт
+  k.at(0.14, 0, -0.16, () => {
+    for (let i = 0; i < 4; i++) {
+      const s = 1.02 - i * 0.2;
+      k.box(s, 0.13, s, 0, 0.065 + i * 0.12, 0, i % 2 ? '#26221f' : '#312c28', { vary: 0.05 });
+    }
+    k.cone(0.3, 0.04, 0.42, 9, 0, 0.5, 0, '#26221f');
+    k.box(0.24, 0.05, 0.24, 0.3, 0.03, 0.3, '#ff7a24', { glow: 1, vary: 0 });
+  });
+  logPile(k, -0.74, 0.48, 3, 0.6, 0.06);
+  stones(k, 0.8, 0.7, 7, 0.2, '#312c28', 0.08);
+  fence(k, -0.98, -0.66, -0.98, 0.42, { color: C.logDark });
+  return { smoke: [[0.14, 1.0, -0.16]] };
+};
+
 const MAKE: Record<Kind, Make[]> = {
   townhall: [townhall], house: [house1, house2, house3], warehouse: [warehouse], garden: [garden], school: [school],
   tavern: [tavern], tradepost: [tradepost], gatherer: [gatherer], fisher: [fisher], hunter: [hunter], field: [field],
   mill: [mill], bakery: [bakery], lumberjack: [lumberjack], forester: [forester], quarry: [quarry], claypit: [claypit],
-  mine: [mine], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy],
+  mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy],
 };
 
 export const HOUSE_VARIANTS = 3;

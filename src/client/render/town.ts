@@ -224,7 +224,7 @@ export class TownLayer {
     else if (b.k === 'house') power = b.folk > 0 && b.warm && cold ? 0.65 : 0;
     else if (def.recipe) {
       power = b.staff > 0 && b.st === 'ok' ? 1 : 0;
-      dark = b.k === 'smelter' ? 0.62 : b.k === 'smithy' ? 0.45 : 0.2;
+      dark = b.k === 'smelter' ? 0.62 : b.k === 'smithy' ? 0.45 : b.k === 'charcoal' ? 0.5 : 0.2;
     } else power = b.staff > 0 && (b.st === 'ok' || cold) ? 0.5 : 0;
     if (!power) return;
     const [wx, wz] = TownLayer.toWorld(b, x, z);
