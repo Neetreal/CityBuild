@@ -3,7 +3,7 @@ import { way } from '#way';
 import { useSignal, useSignalEffect } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { MAX_PLAYERS, PLAYER_COLORS } from '../../shared/config';
+import { MAP_SIZES, MAX_PLAYERS, PLAYER_COLORS } from '../../shared/config';
 import type { RoomInfo } from '../../shared/protocol';
 import { plural } from '../../shared/text';
 import { command, createRoom, joinRoom } from '../net';
@@ -16,6 +16,8 @@ function about(r: RoomInfo, mine: boolean) {
   const where = r.town ? `${r.town}, год ${r.year}` : 'Город ещё не основан';
   return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}`;
 }
+
+const SIZE_NAMES: Record<number, string> = { 72: 'Маленькая', 144: 'Средняя', 216: 'Большая' };
 
 const enterOn = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key !== 'Enter') return;
@@ -31,6 +33,8 @@ export function Menu() {
   const last = useSignal<Seen | null>(null);
   const towns = useSignal<Card[]>([]);
   const seed = useSignal('');
+  /** Размер карты нового города: 72 — маленькая, 144 — средняя, 216 — большая. */
+  const mapSize = useSignal<number>(144);
   const code = useSignal('');
   const needName = useSignal(false);
   /** Сохранение, которое армируют под удаление: второе нажатие — удалить. */
@@ -128,7 +132,7 @@ export function Menu() {
   const missing = invite && seen.value && !seen.value.room ? seen.value : null;
   const waiting = invite && !boxes.length && (!missing || missing.wait);
   const others = towns.value.filter((t) => boxes.every((b) => b.room.code !== t.code));
-  const create = () => go(() => createRoom(seed.value));
+  const create = () => go(() => createRoom(seed.value, mapSize.value));
   /** Главная кнопка экрана — «Основать». Главная срабатывает и по Enter в поле имени. */
   const fresh = !invite && !boxes.length;
 
@@ -222,6 +226,23 @@ export function Menu() {
         <div class="menu-cols">
           <section>
             <h2>Новый город</h2>
+            <div class="field">
+              <span>Размер карты</span>
+              <div class="sizes">
+                {MAP_SIZES.map((n) => (
+                  <button
+                    type="button"
+                    key={n}
+                    aria-pressed={mapSize.value === n}
+                    title={`${n}×${n} клеток, провинции 24×24, около ${(n / 24) * (n / 24)} провинций`}
+                    disabled={busy}
+                    onClick={() => (mapSize.value = n)}
+                  >
+                    {SIZE_NAMES[n]}
+                  </button>
+                ))}
+              </div>
+            </div>
             <label class="field" title="Одно и то же слово всегда даёт одну и ту же карту">
               <span>Слово для карты</span>
               <input value={seed.value} maxLength={32} placeholder="случайное" onInput={(e) => (seed.value = e.currentTarget.value)} onKeyDown={enterOn(() => !busy && create())} />

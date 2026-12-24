@@ -4,11 +4,9 @@ import { BUILDINGS } from '../shared/buildings';
 import { idx, walkable } from '../shared/placement';
 import type { Building, World } from './world';
 
-const N = SIZE;
-
 /** Обход в ширину от источников. visit получает клетку, расстояние и номер источника. */
 function flood(w: World, from: number[], max: number, visit: (i: number, d: number, src: number) => void) {
-  const seen = new Uint8Array(N * N);
+  const seen = new Uint8Array(SIZE * SIZE);
   let front: [number, number][] = [];
   from.forEach((i, s) => {
     if (seen[i] || !walkable(w, i)) return;
@@ -19,9 +17,9 @@ function flood(w: World, from: number[], max: number, visit: (i: number, d: numb
   for (let d = 1; d <= max && front.length; d++) {
     const next: [number, number][] = [];
     for (const [i, s] of front) {
-      const x = i % N;
-      for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) {
-        if (j < 0 || j >= N * N || seen[j] || !walkable(w, j)) continue;
+      const x = i % SIZE;
+      for (const j of [x > 0 ? i - 1 : -1, x < SIZE - 1 ? i + 1 : -1, i - SIZE, i + SIZE]) {
+        if (j < 0 || j >= SIZE * SIZE || seen[j] || !walkable(w, j)) continue;
         seen[j] = 1;
         visit(j, d, s);
         next.push([j, s]);
@@ -52,9 +50,9 @@ export function nearestStore(w: World, town: number, x: number, y: number): Buil
   if (!byTown) storeCache.set(w, (byTown = new Map()));
   let f = byTown.get(town);
   if (!f || f.v !== w.navVersion) {
-    const near = new Int32Array(N * N);
+    const near = new Int32Array(SIZE * SIZE);
     const stores = [...w.buildingsOf(town)].filter((b) => b.done && BUILDINGS[b.kind].cap);
-    flood(w, stores.map((b) => idx(...w.door(b))), N * 4, (i, _d, s) => {
+    flood(w, stores.map((b) => idx(...w.door(b))), SIZE * 4, (i, _d, s) => {
       near[i] = stores[s].id;
     });
     f = { v: w.navVersion, near };

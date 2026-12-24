@@ -14,13 +14,13 @@ const rooms = new Map<string, Room>();
 
 const fileOf = (code: string) => join(DIR, `${code}.json`);
 
-export function createRoom(seed: string): Room | null {
+export function createRoom(seed: string, size?: number): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code = '';
   do {
     code = newCode();
   } while (rooms.has(code) || existsSync(fileOf(code)));
-  const room = new Room(code, new World(seed));
+  const room = new Room(code, new World(seed, { size }));
   rooms.set(code, room);
   return room;
 }

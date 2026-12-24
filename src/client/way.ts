@@ -2,7 +2,7 @@
 // того, кто его открыл (src/web/way.ts). Какой попадёт в сборку под именем «#way», решает vite.config.ts.
 import type { RoomInfo } from '../shared/protocol';
 
-export type Want = { k: 'create'; seed: string } | { k: 'join'; room: string };
+export type Want = { k: 'create'; seed: string; size: number } | { k: 'join'; room: string };
 
 /** Соединение с городом. */
 export interface Wire {

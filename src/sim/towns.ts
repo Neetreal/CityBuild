@@ -1,6 +1,6 @@
 // Хозяйство города и природа: сезоны, налоги, жильё, наука, рост населения.
 import {
-  ADULT_AGE, AGE_PER_YEAR, COLD_AT, SEASONS, SIZE, TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf, temperature, yearOf,
+  ADULT_AGE, AGE_PER_YEAR, COLD_AT, SEASONS, SIZE, TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf, setSize, temperature, yearOf,
 } from '../shared/config';
 import { BUILDINGS, HOUSE_LEVELS, MATURE, Obj, isTree } from '../shared/buildings';
 import { idx, inside, placementError, walkable } from '../shared/placement';
@@ -16,11 +16,10 @@ import {
   type Building, type Citizen, type Town, type World,
 } from './world';
 
-const N = SIZE;
-
 // --- Основной шаг симуляции ---
 
 export function step(w: World) {
+  setSize(w.map.size);
   w.tick++;
   const t = w.tick;
   if (t % TICKS_PER_SEASON === 0) season(w);
@@ -40,6 +39,7 @@ export function step(w: World) {
 // --- Основание города и здания ---
 
 export function foundTown(w: World, name: string, color: string, x: number, y: number, r: number, nearby?: readonly number[]): Town | string {
+  setSize(w.map.size);
   const err = placementError(w, 'townhall', x, y, r, 0, 0, nearby);
   if (err) return err;
   // Номер города хранится в байтовой карте пометок, поэтому у городов свой счётчик
@@ -519,13 +519,12 @@ function grow(w: World, t: Town, s: number) {
 
 // --- Природа ---
 
-const SLICE = Math.ceil((N * N) / 200);
-
 function nature(w: World) {
   const s = seasonOf(w.tick);
   if (s === 3) return;
-  const start = (w.tick % 200) * SLICE;
-  for (let i = start; i < Math.min(start + SLICE, N * N); i++) {
+  const slice = Math.ceil((SIZE * SIZE) / 200);
+  const start = (w.tick % 200) * slice;
+  for (let i = start; i < Math.min(start + slice, SIZE * SIZE); i++) {
     const o = w.obj[i];
     if (!o) continue;
     if (isTree(o)) {
@@ -544,9 +543,9 @@ function nature(w: World) {
 }
 
 function sprout(w: World, from: number, kind: number) {
-  const x = (from % N) + w.rng.int(5) - 2;
-  const y = Math.floor(from / N) + w.rng.int(5) - 2;
-  if (x < 2 || y < 2 || x > N - 3 || y > N - 3) return;
+  const x = (from % SIZE) + w.rng.int(5) - 2;
+  const y = Math.floor(from / SIZE) + w.rng.int(5) - 2;
+  if (x < 2 || y < 2 || x > SIZE - 3 || y > SIZE - 3) return;
   const i = idx(x, y);
   if (w.obj[i] || w.map.terrain[i] !== Terrain.grass) return;
   for (let dy = -1; dy <= 1; dy++) {

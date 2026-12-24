@@ -1,5 +1,5 @@
 // Состояние мира. Никаких обращений к сети или браузеру: только данные и правила.
-import { AGE_PER_YEAR, SIZE, TICKS_PER_YEAR } from '../shared/config';
+import { AGE_PER_YEAR, TICKS_PER_YEAR } from '../shared/config';
 import { BUILDINGS, HOUSE_LEVELS, doorTile, footprint, type Kind } from '../shared/buildings';
 import { labelRegions } from '../shared/motion';
 import { idx, type Grid } from '../shared/placement';
@@ -9,8 +9,6 @@ import { Rng, hashString } from '../shared/rng';
 import type { TechId } from '../shared/tech';
 import { generateMap, type MapData } from '../shared/worldgen';
 import { PathFinder } from './path';
-
-const N = SIZE;
 
 /** Элементарные действия жителя. Только данные, чтобы план можно было сохранить. */
 export type Step =
@@ -163,11 +161,11 @@ export class World implements Grid {
   tick = 0;
   obj: Uint8Array;
   amt: Uint16Array;
-  road = new Uint8Array(N * N);
+  road!: Uint8Array;
   /** Город, пометивший клетку для сбора, или 0. */
-  mark = new Uint8Array(N * N);
-  bat = new Int32Array(N * N);
-  region = new Int16Array(N * N);
+  mark!: Uint8Array;
+  bat!: Int32Array;
+  region!: Int16Array;
   provOwner: number[];
   towns = new Map<number, Town>();
   buildings = new Map<number, Building>();
@@ -176,14 +174,21 @@ export class World implements Grid {
   market: Record<Res, number>;
   rng: Rng;
   nextId = 1;
-  readonly paths = new PathFinder();
+  readonly paths!: PathFinder;
   /** Клетки, за которые уже кто-то взялся: клетка → житель. */
   tileRsv = new Map<number, number>();
   marks = new Map<number, Set<number>>();
   readonly ch = new Changes();
 
-  constructor(readonly seed: string) {
-    this.map = generateMap(seed);
+  constructor(readonly seed: string, opts?: { size?: number; provS?: number }) {
+    // generateMap выставляет SIZE — после него можно считать клеточные массивы
+    this.map = generateMap(seed, opts?.size, opts?.provS);
+    const n = this.map.size * this.map.size;
+    this.road = new Uint8Array(n);
+    this.mark = new Uint8Array(n);
+    this.bat = new Int32Array(n);
+    this.region = new Int16Array(n);
+    this.paths = new PathFinder();
     this.obj = this.map.obj.slice();
     this.amt = this.map.amt.slice();
     this.provOwner = this.map.provinces.map(() => 0);

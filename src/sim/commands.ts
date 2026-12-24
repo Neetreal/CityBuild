@@ -1,5 +1,5 @@
 // Команды игроков. Клиенту не доверяем: каждая проверяется здесь.
-import { SIZE } from '../shared/config';
+import { SIZE, setSize } from '../shared/config';
 import { BRIDGE_COST, BUILDINGS, Obj, ROAD_COST, isTree, type Kind } from '../shared/buildings';
 import { deal } from '../shared/market';
 import { claimCost, claimError, idx, inside, ownerAt, placementError, roadError } from '../shared/placement';
@@ -17,6 +17,7 @@ export const ownedProvinces = (w: World, t: Town) => w.provOwner.filter((o) => o
 
 /** Выполняет команду от имени города. Возвращает причину отказа или null. */
 export function run(w: World, t: Town, cmd: Command, who: string): string | null {
+  setSize(w.map.size);
   const own = (id: number) => {
     const b = int(id) ? w.buildings.get(id) : undefined;
     return b && b.town === t.id ? b : null;

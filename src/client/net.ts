@@ -39,8 +39,8 @@ export function send(m: ClientMsg) {
 
 export const command = (c: Command) => send({ k: 'cmd', c });
 
-export function createRoom(seed: string) {
-  wanted = { k: 'create', seed };
+export function createRoom(seed: string, size: number) {
+  wanted = { k: 'create', seed, size };
   open();
 }
 
@@ -82,7 +82,7 @@ function open() {
     open: (fresh = false) => {
       if (w !== wire || !wanted) return;
       const me = hello(fresh && S.room.value === '');
-      send(wanted.k === 'create' ? { k: 'create', seed: wanted.seed, ...me } : { k: 'join', room: wanted.room, ...me });
+      send(wanted.k === 'create' ? { k: 'create', seed: wanted.seed, size: wanted.size, ...me } : { k: 'join', room: wanted.room, ...me });
     },
     text: (t) => {
       if (w === wire) receive(JSON.parse(t) as ServerMsg);
@@ -120,7 +120,7 @@ function receive(m: ServerMsg) {
       S.speed.value = m.speed;
       S.players.value = m.players;
       let g = S.game.now;
-      if (first || !g) g = new Game(m.seed, m.snap);
+      if (first || !g) g = new Game(m.seed, m.size, m.snap);
       else g.load(m.snap);
       g.speed = m.speed;
       S.game.now = g;

@@ -7,7 +7,6 @@ import type { BuildingView, CitizenView, MoveView, ServerMsg, Snapshot, TownView
 import { RES, type Res } from '../shared/resources';
 import { generateMap, isWater, type MapData } from '../shared/worldgen';
 
-const N = SIZE;
 const u8 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export interface Person extends CitizenView {
@@ -29,10 +28,10 @@ export class Game implements Grid {
   readonly map: MapData;
   obj: Uint8Array;
   amt: Uint16Array;
-  road = new Uint8Array(N * N);
-  mark = new Uint8Array(N * N);
-  bat = new Int32Array(N * N);
-  region = new Int16Array(N * N);
+  road!: Uint8Array;
+  mark!: Uint8Array;
+  bat!: Int32Array;
+  region!: Int16Array;
   provOwner: number[];
   buildings = new Map<number, BuildingView>();
   people = new Map<number, Person>();
@@ -54,8 +53,14 @@ export class Game implements Grid {
   /** Только что законченные стройки: для вспышки пыли. */
   readonly finished: BuildingView[] = [];
 
-  constructor(readonly seed: string, snap?: Snapshot) {
-    this.map = generateMap(seed);
+  constructor(readonly seed: string, size?: number, snap?: Snapshot) {
+    // generateMap выставляет SIZE — после него можно считать клеточные массивы
+    this.map = generateMap(seed, size);
+    const n = this.map.size * this.map.size;
+    this.road = new Uint8Array(n);
+    this.mark = new Uint8Array(n);
+    this.bat = new Int32Array(n);
+    this.region = new Int16Array(n);
     this.obj = this.map.obj.slice();
     this.amt = this.map.amt.slice();
     this.provOwner = this.map.provinces.map(() => 0);
@@ -82,7 +87,7 @@ export class Game implements Grid {
     this.heardAt = performance.now();
     for (const m of s.moves) this.move(m, true);
     labelRegions(this, this.region);
-    for (let i = 0; i < N * N; i++) this.dirtyTiles.add(i);
+    for (let i = 0; i < SIZE * SIZE; i++) this.dirtyTiles.add(i);
     this.dirtyRoads = this.dirtyBuildings = this.dirtyProvinces = this.dirtyMarks = true;
   }
 
@@ -200,7 +205,7 @@ export class Game implements Grid {
 
   /** Здание под клеткой. */
   at(x: number, y: number): BuildingView | undefined {
-    if (x < 0 || y < 0 || x >= N || y >= N) return undefined;
+    if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return undefined;
     return this.buildings.get(this.bat[idx(x, y)]);
   }
 }

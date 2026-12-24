@@ -1,15 +1,21 @@
 // Сохранение и загрузка мира. Рельеф восстанавливается из сида.
+import { mapSize, setSize } from '../shared/config';
+import { PROV_S_OLD } from '../shared/worldgen';
 import { restoreReservations } from './citizens';
 import { toB64 } from './views';
 import { World, type Building, type Citizen, type Town } from './world';
 
-const VERSION = 1;
+const VERSION = 2;
 
 const u8 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export interface SaveData {
   v: number;
   seed: string;
+  /** Сторона карты в клетках; у старых сохранений отсутствует — тогда 144. */
+  size?: number;
+  /** Клетка провинций; у старых сохранений отсутствует — тогда 12. */
+  provS?: number;
   tick: number;
   rng: number;
   nextId: number;
@@ -26,7 +32,7 @@ export interface SaveData {
 
 export function save(w: World): SaveData {
   return {
-    v: VERSION, seed: w.seed, tick: w.tick, rng: w.rng.state, nextId: w.nextId,
+    v: VERSION, seed: w.seed, size: w.map.size, provS: w.map.provS, tick: w.tick, rng: w.rng.state, nextId: w.nextId,
     obj: toB64(w.obj), amt: toB64(w.amt), road: toB64(w.road), mark: toB64(w.mark),
     prov: w.provOwner, market: w.market,
     towns: [...w.towns.values()].map((t) => ({ ...t, rsv: {} })),
@@ -36,8 +42,10 @@ export function save(w: World): SaveData {
 }
 
 export function load(d: SaveData): World {
-  if (d.v !== VERSION) throw new Error(`Сохранение версии ${d.v} не поддерживается`);
-  const w = new World(d.seed);
+  // Версию 1 поддерживаем: там не было размера карты и клетки провинций
+  if (d.v !== 1 && d.v !== VERSION) throw new Error(`Сохранение версии ${d.v} не поддерживается`);
+  const w = new World(d.seed, { size: mapSize(d.size), provS: d.provS ?? PROV_S_OLD });
+  setSize(w.map.size);
   w.tick = d.tick;
   w.rng.state = d.rng;
   w.nextId = d.nextId;

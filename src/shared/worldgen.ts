@@ -1,6 +1,6 @@
 // Генерация карты по строке-сиду. Одинаково работает на сервере и в браузере,
 // поэтому сам рельеф по сети не передаётся.
-import { SIZE, WATER_Y } from './config';
+import { WATER_Y, mapSize, setSize } from './config';
 import { MATURE, Obj, isTree } from './buildings';
 import { Noise, Rng, hashString } from './rng';
 
@@ -21,6 +21,8 @@ export interface Province {
 export interface MapData {
   seed: string;
   size: number;
+  /** Сторона клетки провинций: 24 у новых карт, 12 у старых сохранений. */
+  provS: number;
   /** Высоты вершин, (size+1)². */
   height: Float32Array;
   terrain: Uint8Array;
@@ -46,8 +48,14 @@ const smooth = (v: number) => {
 export const isLand = (t: number) => t === Terrain.sand || t === Terrain.grass;
 export const isWater = (t: number) => t <= Terrain.shallow;
 
-export function generateMap(seed: string): MapData {
-  const N = SIZE;
+export const PROV_S = 24;
+export const PROV_S_OLD = 12;
+
+export function generateMap(seed: string, size?: number, provS?: number): MapData {
+  const N = mapSize(size);
+  // Старые сохранения просят ячейку 12 — их карты обязаны собраться байт в байт
+  const S = provS === PROV_S_OLD ? PROV_S_OLD : PROV_S;
+  setSize(N);
   const V = N + 1;
   const base = hashString(seed);
   const rng = new Rng(base ^ 0x5eed);
@@ -127,7 +135,7 @@ export function generateMap(seed: string): MapData {
     }
   }
 
-  const { province, provinces } = makeProvinces(N, terrain, new Noise(base + 7), rng);
+  const { province, provinces } = makeProvinces(N, terrain, new Noise(base + 7), rng, S);
 
   // --- Залежи, кусты, лес ---
   const obj = new Uint8Array(N * N);
@@ -168,23 +176,29 @@ export function generateMap(seed: string): MapData {
       if (!spots.length) return;
       if (blob(rng.pick(spots), type, 7 + rng.int(6), lo, hi) >= 4) p.deposits.push(type);
     };
-    place(Obj.stone, 0.45, (i) => nearRock[i] < 6, 180, 320);
-    place(Obj.clay, coastal ? 0.42 : 0.14, (i) => wet[i] <= 4, 160, 280);
-    place(Obj.ore, rocky ? 0.5 : 0.1, (i) => nearRock[i] < 5, 160, 300);
-    place(Obj.coal, rocky ? 0.5 : 0.1, (i) => nearRock[i] < 5, 160, 300);
-    // Ягодник в большинстве провинций
-    const spots = tiles.filter((i) => !obj[i] && away(i));
-    if (spots.length && rng.chance(0.72)) {
-      const c = rng.pick(spots);
-      const cx = c % N;
-      const cy = Math.floor(c / N);
-      for (let k = 0; k < 11; k++) {
-        const x = cx + rng.int(7) - 3;
-        const y = cy + rng.int(7) - 3;
-        const i = y * N + x;
-        if (x > 1 && y > 1 && x < N - 2 && y < N - 2 && !obj[i] && terrain[i] === Terrain.grass) {
-          obj[i] = Obj.bush;
-          amt[i] = MATURE;
+    // На провинции 12×12 попытка ровно одна — генерация старых сидов не меняется,
+    // а на больших провинциях столько же попыток на каждые 144 клетки, чтобы
+    // залежи и ягоды не поредели вчетверо
+    const tries = Math.max(1, Math.round((S * S) / 144));
+    for (let k = 0; k < tries; k++) {
+      place(Obj.stone, 0.45, (i) => nearRock[i] < 6, 180, 320);
+      place(Obj.clay, coastal ? 0.42 : 0.14, (i) => wet[i] <= 4, 160, 280);
+      place(Obj.ore, rocky ? 0.5 : 0.1, (i) => nearRock[i] < 5, 160, 300);
+      place(Obj.coal, rocky ? 0.5 : 0.1, (i) => nearRock[i] < 5, 160, 300);
+      // Ягодник в большинстве провинций
+      const spots = tiles.filter((i) => !obj[i] && away(i));
+      if (spots.length && rng.chance(0.72)) {
+        const c = rng.pick(spots);
+        const cx = c % N;
+        const cy = Math.floor(c / N);
+        for (let q = 0; q < 11; q++) {
+          const x = cx + rng.int(7) - 3;
+          const y = cy + rng.int(7) - 3;
+          const i = y * N + x;
+          if (x > 1 && y > 1 && x < N - 2 && y < N - 2 && !obj[i] && terrain[i] === Terrain.grass) {
+            obj[i] = Obj.bush;
+            amt[i] = MATURE;
+          }
         }
       }
     }
@@ -217,7 +231,7 @@ export function generateMap(seed: string): MapData {
   }
 
   const starts = findStarts(N, terrain, obj, fertility, warmth, provinces);
-  return { seed, size: N, height, terrain, fertility, warmth, province, provinces, obj, amt, starts };
+  return { seed, size: N, provS: S, height, terrain, fertility, warmth, province, provinces, obj, amt, starts };
 }
 
 /** Расстояние (в шагах) до ближайшей клетки-источника, не дальше max. */
@@ -354,8 +368,7 @@ function carveRivers(N: number, height: Float32Array, terrain: Uint8Array, noise
   }
 }
 
-function makeProvinces(N: number, terrain: Uint8Array, warp: Noise, rng: Rng) {
-  const S = 12;
+function makeProvinces(N: number, terrain: Uint8Array, warp: Noise, rng: Rng, S: number) {
   const K = N / S;
   const cx: number[] = [];
   const cy: number[] = [];
