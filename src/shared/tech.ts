@@ -55,6 +55,22 @@ export const TECH: Record<TechId, TechDef> = {
   guilds: { name: 'Гильдии', desc: 'Мастерские работают на 25% быстрее', era: 2, cost: 340, needs: ['carts'] },
 };
 
+/**
+ * Ветки дерева технологий по направлениям (образец Oxygen Not Included):
+ * колонки дерева, внутри — ряды эпох. Состав техов и эпох не меняет — только раскладка.
+ */
+export interface BranchDef {
+  name: string;
+  techs: TechId[];
+}
+
+export const BRANCHES: BranchDef[] = [
+  { name: 'Пища', techs: ['farming', 'milling', 'brewing', 'rotation'] },
+  { name: 'Добыча', techs: ['forestry', 'charcoal', 'mining', 'metallurgy', 'saws'] },
+  { name: 'Дом', techs: ['pottery', 'gardens', 'architecture'] },
+  { name: 'Город', techs: ['trade', 'writing', 'carts', 'guilds'] },
+];
+
 export function eraOf(done: readonly TechId[]): number {
   let era = 0;
   for (let e = 1; e < ERAS.length; e++) {
