@@ -1,7 +1,8 @@
 // Большие окна: наука, торговля, склад, город, управление.
 import { way } from '#way';
 import { useSignal } from '@preact/signals';
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren, type Ref } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { SPEEDS } from '../../shared/config';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
 import type { TownView } from '../../shared/protocol';
@@ -14,7 +15,7 @@ import { Icon, ResPic, type IconName } from './icons';
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString().replace('.', ',');
 
-export function Window({ title, icon, wide, cls, onClose, children }: { title: string; icon: IconName; wide?: boolean; cls?: string; onClose: () => void; children: ComponentChildren }) {
+export function Window({ title, icon, wide, cls, bodyRef, onClose, children }: { title: string; icon: IconName; wide?: boolean; cls?: string; bodyRef?: Ref<HTMLDivElement>; onClose: () => void; children: ComponentChildren }) {
   return (
     <section class={[wide ? 'window wide' : 'window', cls].filter(Boolean).join(' ')} role="dialog" aria-label={title}>
       <header>
@@ -22,7 +23,7 @@ export function Window({ title, icon, wide, cls, onClose, children }: { title: s
         <h2>{title}</h2>
         <button class="square" title="Закрыть (Esc)" onClick={onClose}><Icon n="close" /></button>
       </header>
-      <div class="window-body">{children}</div>
+      <div class="window-body" ref={bodyRef}>{children}</div>
     </section>
   );
 }
@@ -49,40 +50,93 @@ export function Panel() {
 /** Иконки веток дерева: направления читаются и без слов. */
 const BRANCH_ICONS: Record<string, IconName> = { 'Пища': 'spring', 'Добыча': 'raze', 'Дом': 'town', 'Город': 'trade' };
 
+/** Панорамирование содержимого окна: если дерево не влезает в масштаб — тащим мышкой/пальцем. */
+function usePan(ref: { current: HTMLDivElement | null }) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let pid = -1, sx = 0, sy = 0, sl = 0, st = 0, moved = false, ghost = false;
+    const fits = () => el.scrollWidth <= el.clientWidth + 4 && el.scrollHeight <= el.clientHeight + 4;
+    const sync = () => el.classList.toggle('pannable', !fits());
+    sync();
+    const down = (e: PointerEvent) => {
+      if (pid !== -1 || (e.pointerType === 'mouse' && e.button !== 0) || fits()) return;
+      pid = e.pointerId; sx = e.clientX; sy = e.clientY; sl = el.scrollLeft; st = el.scrollTop; moved = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (pid !== e.pointerId) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved) {
+        if (Math.abs(dx) + Math.abs(dy) < 7) return;
+        moved = true; el.classList.add('panning');
+        try { el.setPointerCapture(pid); } catch { /* без захвата тоже работает */ }
+      }
+      if (el.scrollWidth > el.clientWidth + 4) el.scrollLeft = sl - dx;
+      if (el.scrollHeight > el.clientHeight + 4) el.scrollTop = st - dy;
+      e.preventDefault();
+    };
+    const up = (e: PointerEvent) => {
+      if (pid !== e.pointerId) return;
+      try { el.releasePointerCapture(pid); } catch { /* уже отпущен */ }
+      pid = -1; el.classList.remove('panning');
+      // Клик, завершивший перетаскивание, — не клик: гасим его в фазе захвата.
+      if (moved) { ghost = true; setTimeout(() => (ghost = false), 0); moved = false; }
+    };
+    const click = (e: Event) => {
+      if (ghost) { e.stopPropagation(); e.preventDefault(); ghost = false; }
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('click', click, true);
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('click', click, true);
+    };
+  }, []);
+}
+
 function Science({ t }: { t: TownView }) {
   const era = eraOf(t.techs);
   const left = t.research ? Math.max(0, TECH[t.research].cost - t.sci) : 0;
   const all = TECHS.every((id) => t.techs.includes(id));
+  const body = useRef<HTMLDivElement>(null);
+  usePan(body);
   return (
-    <Window title="Наука" icon="science" wide cls="tree" onClose={close}>
+    <Window title="Наука" icon="science" wide cls="tree" bodyRef={body} onClose={close}>
       {all ? <p class="lead">Изучено всё, что известно мастерам. Учителей можно отпустить на другую работу.</p> : <p class="lead">
         Накоплено очков: <b>{t.sci}</b>. За сезон прибывает около <b>{t.sciRate}</b>: по два от каждого взрослого и больше от учителей.
         {t.research && t.sciRate > 0 && <> До открытия примерно {num(left / t.sciRate)} сезона.</>}
       </p>}
-      {/* Колонки-ветки направлений; эпохи идут рядами сверху вниз */}
-      <div class="branches">
-        {BRANCHES.map((b) => (
-          <span class="branch" key={b.name}><Icon n={BRANCH_ICONS[b.name]} size={17} />{b.name}</span>
-        ))}
-      </div>
-      <div class="eras">
+      {/* Ветки-строки слева направо, эпохи — колонки сверху (в духе ONI research tree) */}
+      <div class="tree-grid">
+        <span class="corner" />
         {ERAS.map((e, i) => {
           const done = TECHS.filter((id) => TECH[id].era === i - 1 && t.techs.includes(id)).length;
           return (
-            <section class={i > era ? 'era far' : 'era'} key={e.name}>
-              <h3>{e.name}</h3>
-              {i > era && <p class="dim">Нужно ещё {e.need - done} {plural(e.need - done, 'открытие', 'открытия', 'открытий')} из эпохи «{ERAS[i - 1].name}»</p>}
-              <div class="branch-row">
-                {BRANCHES.map((b) => (
-                  <div class="branch-cell" data-b={b.name} key={b.name}>
-                    <span class="branch-mini">{b.name}</span>
-                    {b.techs.filter((id) => TECH[id].era === i).map((id) => <Tech id={id} t={t} key={id} />)}
-                  </div>
-                ))}
-              </div>
-            </section>
+            <h3 class={i > era ? 'era-title far' : 'era-title'} key={e.name}>
+              {e.name}
+              {i > era && <small>Нужно ещё {e.need - done} {plural(e.need - done, 'открытие', 'открытия', 'открытий')} из эпохи «{ERAS[i - 1].name}»</small>}
+            </h3>
           );
         })}
+        {BRANCHES.map((b) => (
+          <Fragment key={b.name}>
+            <span class="branch-label"><Icon n={BRANCH_ICONS[b.name]} size={17} />{b.name}</span>
+            {ERAS.map((e, i) => (
+              <div class="branch-cell" data-b={b.name} data-e={i} key={e.name}>
+                {b.techs.filter((id) => TECH[id].era === i).map((id) => <Tech id={id} t={t} key={id} />)}
+              </div>
+            ))}
+          </Fragment>
+        ))}
       </div>
     </Window>
   );
