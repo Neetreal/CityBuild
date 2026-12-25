@@ -6,7 +6,7 @@ import { SPEEDS } from '../../shared/config';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
 import type { TownView } from '../../shared/protocol';
 import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
-import { ERAS, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
+import { BRANCHES, ERAS, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
 import { plural } from '../../shared/text';
 import { command, leaveRoom } from '../net';
 import * as S from '../store';
@@ -14,9 +14,9 @@ import { Icon, ResPic, type IconName } from './icons';
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString().replace('.', ',');
 
-export function Window({ title, icon, wide, onClose, children }: { title: string; icon: IconName; wide?: boolean; onClose: () => void; children: ComponentChildren }) {
+export function Window({ title, icon, wide, cls, onClose, children }: { title: string; icon: IconName; wide?: boolean; cls?: string; onClose: () => void; children: ComponentChildren }) {
   return (
-    <section class={wide ? 'window wide' : 'window'} role="dialog" aria-label={title}>
+    <section class={[wide ? 'window wide' : 'window', cls].filter(Boolean).join(' ')} role="dialog" aria-label={title}>
       <header>
         <Icon n={icon} size={24} />
         <h2>{title}</h2>
@@ -46,24 +46,40 @@ export function Panel() {
 
 // --- Наука ---
 
+/** Иконки веток дерева: направления читаются и без слов. */
+const BRANCH_ICONS: Record<string, IconName> = { 'Пища': 'spring', 'Добыча': 'raze', 'Дом': 'town', 'Город': 'trade' };
+
 function Science({ t }: { t: TownView }) {
   const era = eraOf(t.techs);
   const left = t.research ? Math.max(0, TECH[t.research].cost - t.sci) : 0;
   const all = TECHS.every((id) => t.techs.includes(id));
   return (
-    <Window title="Наука" icon="science" wide onClose={close}>
+    <Window title="Наука" icon="science" wide cls="tree" onClose={close}>
       {all ? <p class="lead">Изучено всё, что известно мастерам. Учителей можно отпустить на другую работу.</p> : <p class="lead">
         Накоплено очков: <b>{t.sci}</b>. За сезон прибывает около <b>{t.sciRate}</b>: по два от каждого взрослого и больше от учителей.
         {t.research && t.sciRate > 0 && <> До открытия примерно {num(left / t.sciRate)} сезона.</>}
       </p>}
+      {/* Колонки-ветки направлений; эпохи идут рядами сверху вниз */}
+      <div class="branches">
+        {BRANCHES.map((b) => (
+          <span class="branch" key={b.name}><Icon n={BRANCH_ICONS[b.name]} size={17} />{b.name}</span>
+        ))}
+      </div>
       <div class="eras">
         {ERAS.map((e, i) => {
           const done = TECHS.filter((id) => TECH[id].era === i - 1 && t.techs.includes(id)).length;
           return (
-            <section class={i > era ? 'era far' : 'era'}>
+            <section class={i > era ? 'era far' : 'era'} key={e.name}>
               <h3>{e.name}</h3>
               {i > era && <p class="dim">Нужно ещё {e.need - done} {plural(e.need - done, 'открытие', 'открытия', 'открытий')} из эпохи «{ERAS[i - 1].name}»</p>}
-              {TECHS.filter((id) => TECH[id].era === i).map((id) => <Tech id={id} t={t} />)}
+              <div class="branch-row">
+                {BRANCHES.map((b) => (
+                  <div class="branch-cell" data-b={b.name} key={b.name}>
+                    <span class="branch-mini">{b.name}</span>
+                    {b.techs.filter((id) => TECH[id].era === i).map((id) => <Tech id={id} t={t} key={id} />)}
+                  </div>
+                ))}
+              </div>
             </section>
           );
         })}
