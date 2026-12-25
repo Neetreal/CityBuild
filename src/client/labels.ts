@@ -5,6 +5,7 @@ import type { Res } from '../shared/resources';
 import type { Game } from './game';
 import { cursors } from './net';
 import { pics } from './render/thumbs';
+import { buildingModel } from './render/models';
 import type { View } from './render/view';
 import * as S from './store';
 
@@ -102,7 +103,9 @@ export class Labels {
       // Уровень ратуши — постоянная подпись над шпилем, видна всегда
       for (const b of g.buildings.values()) {
         if (b.k !== 'townhall' || !b.done) continue;
-        const y = view.ground.buildingLevel('townhall', b.x, b.y, b.r) + 5.7;
+        // Над верхом модели текущего уровня: башни выше — подпись поднимается вместе с ними
+        const top = Math.max(5.7, buildingModel('townhall', b.lvl, 0).height + 0.9);
+        const y = view.ground.buildingLevel('townhall', b.x, b.y, b.r) + top;
         const p = view.project(b.x + 2, y, b.y + 2);
         if (p) this.levels.put(`l${b.id}`, p[0], p[1], String(b.lvl), (el) => (el.textContent = `ур. ${b.lvl}`));
       }

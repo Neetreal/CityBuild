@@ -177,7 +177,8 @@ export class TownLayer {
       s.begin(group.length);
       for (const b of group) {
         const [x, z] = TownLayer.toWorld(b, 0, 0);
-        const top = buildingModel(b.k, 1, 0).height * 0.72;
+        // Леса под высоту текущего уровня: улучшенная ратуша выше стройки первого уровня
+        const top = buildingModel(b.k, b.lvl, 0).height * 0.72;
         const n = s.add(place(m4, x, this.ground.buildingLevel(b.k, b.x, b.y, b.r), z, (b.r * Math.PI) / 2, 1, Math.max(0.5, top), 1));
         s.set('aInst', n, 1, 0, 9, 0);
         s.set('aTown', n, 1, 1, 1);
