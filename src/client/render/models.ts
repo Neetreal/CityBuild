@@ -102,7 +102,8 @@ const house3: Make = (k, v) => {
   return { smoke: [chimney(k, -0.42, -0.34, 1.5, 2.12, C.brick, 0.1)] };
 };
 
-const townhall: Make = (k) => {
+// Ратуша: своя модель на каждый уровень — hall1…hall4 (в MAKE по порядку уровней).
+const hall1: Make = (k) => {
   k.box(3.7, 0.36, 3.6, 0, -0.32, 0.02, C.stone, { vary: 0.04 });
   for (let i = 0; i < 16; i++) k.box(0.34, 0.02, 0.26, -1.5 + (i % 8) * 0.43, 0.035, 1.2 + Math.floor(i / 8) * 0.36, i % 3 ? C.stonePale : C.stoneDark, { vary: 0.16 });
   // Башня под шатром
@@ -147,6 +148,270 @@ const townhall: Make = (k) => {
   barrel(k, 1.66, 0.96);
   crate(k, 1.62, 0.7, 0.03, 0.2, 0.3);
   return { smoke: [chimney(k, 1.12, -0.36, 1.5, 2.3, C.brick, 0.12)] };
+};
+
+/** Уровень 2: башня выше с гульбищем-балконом, знамёна и фонари у крыльца. */
+const hall2: Make = (k) => {
+  k.box(3.7, 0.36, 3.6, 0, -0.32, 0.02, C.stone, { vary: 0.04 });
+  for (let i = 0; i < 16; i++) k.box(0.34, 0.02, 0.26, -1.5 + (i % 8) * 0.43, 0.035, 1.2 + Math.floor(i / 8) * 0.36, i % 3 ? C.stonePale : C.stoneDark, { vary: 0.16 });
+  // Башня: на полъяруса выше, пояс с перилами гульбища
+  k.at(-0.85, 0.04, -0.5, () => {
+    cabin(k, { w: 1.36, d: 1.36, h: 1.95, y: 0.1, base: 'stone', r: 0.062 });
+    k.box(1.62, 0.07, 1.62, 0, 2.03, 0, C.trim);
+    planks(k, 1.46, 0.42, 1.46, 0, 2.1, 0, C.logPale);
+    for (const s of [-1, 1]) {
+      k.box(1.56, 0.045, 0.045, 0, 2.57, s * 0.75, C.plank);
+      k.box(0.045, 0.045, 1.56, s * 0.75, 2.57, 0, C.plank);
+      for (const t of [-1, 1]) k.box(0.05, 0.24, 0.05, t * 0.73, 2.45, s * 0.73, C.plankDark);
+    }
+    for (let i = 0; i < 4; i++) {
+      k.at(0, 0, 0, () => {
+        for (const x of [-0.36, 0, 0.36]) win(k, x, 2.2, 0.73, 0, { w: 0.15, h: 0.2, crown: false });
+        win(k, 0, 1.3, 0.75, 0, { w: 0.2, h: 0.26, crown: true });
+      }, (i * PI) / 2);
+    }
+    tent(k, 1.12, 1.5, 8, 0, 2.68, 0, C.red);
+    k.cone(0.1, 0.1, 0.2, 8, 0, 4.13, 0, C.trim);
+    flag(k, 0, 0, 4.27, 0.62, 1.5);
+  });
+  // Палаты выше, с фризом под карнизом
+  k.at(0.55, 0.04, 0.02, () => {
+    cabin(k, { w: 2.0, d: 1.5, h: 1.15, y: 0.12, base: 'stone', color: C.logPale, r: 0.058 });
+    k.box(2.08, 0.08, 1.58, 0, 1.24, 0, C.trim);
+    roof(k, { w: 2.0, d: 1.5, h: 0.86, y: 1.27, style: 'shingle', color: C.red, boards: C.white, horse: true, over: 0.2, gable: C.trim });
+    for (const x of [-0.72, 0.66]) win(k, x, 0.6, 0.81, 0, { w: 0.22, h: 0.28, shutter: C.blue, crown: true });
+    for (const z of [-0.34, 0.34]) win(k, 1.06, 0.6, z, PI / 2, { w: 0.22, h: 0.28, shutter: C.blue, crown: true });
+    for (const x of [-0.5, 0.5]) win(k, x, 0.6, -0.81, PI, { w: 0.22, h: 0.28, crown: true });
+  });
+  k.at(-0.5, 0.04, -1.22, () => {
+    cabin(k, { w: 1.3, d: 0.8, h: 0.6, y: 0.08 });
+    roof(k, { w: 1.3, d: 0.8, h: 0.5, y: 0.68, style: 'plank', boards: C.white });
+  });
+  // Красное крыльцо
+  door(k, 0.5, 0.24, 0.86, 0, { w: 0.42, h: 0.56, frame: C.white, color: C.blue });
+  k.at(0.5, 0, 0, () => {
+    porch(k, 0, 0.8, { w: 0.96, d: 0.62, y: 0.24, h: 0.72, style: 'shingle', color: C.red, post: C.white });
+    for (const s of [-1, 1]) {
+      const x = s * 0.66;
+      k.box(0.24, 0.5, 0.02, x, 0.6, 0.83, '#808080', { tint: 1 });
+      k.face([[x - 0.12, 0.6, 0.842], [x, 0.48, 0.842], [x + 0.12, 0.6, 0.842]], '#808080', { tint: 1 });
+    }
+  });
+  // Фонари у ступеней
+  for (const x of [-0.12, 1.12]) {
+    k.box(0.05, 0.6, 0.05, x, 0.3, 1.5, C.logDark);
+    k.blob(0.06, 0.07, 0.06, x, 0.68, 1.5, '#ffd76a', { glow: 1, rough: 0.3 });
+  }
+  // Знамёна по углам
+  flag(k, -1.62, 1.4, 0.04, 1.05, 0.8);
+  flag(k, 1.66, 1.34, 0.04, 1.05, 0.8);
+  well(k, -1.22, 1.32);
+  bench(k, 1.42, 1.5, 0);
+  barrel(k, 1.66, 0.96);
+  crate(k, 1.62, 0.7, 0.03, 0.2, 0.3);
+  k.blob(0.1, 0.08, 0.1, -1.52, 0.1, 1.06, C.leaf, { rough: 0.35 });
+  k.blob(0.07, 0.06, 0.07, -1.4, 0.09, 1.18, '#cf5f6e', { rough: 0.35 });
+  k.blob(0.06, 0.05, 0.06, -1.3, 0.08, 1.04, '#e0b23c', { rough: 0.35 });
+  return { smoke: [chimney(k, 1.12, -0.36, 1.65, 2.5, C.brick, 0.12)] };
+};
+
+/** Уровень 3: терем — ярус над шатром, часы на башне, каменные колонны крыльца. */
+const hall3: Make = (k) => {
+  k.box(3.7, 0.36, 3.6, 0, -0.32, 0.02, C.stone, { vary: 0.04 });
+  for (let i = 0; i < 16; i++) k.box(0.34, 0.02, 0.26, -1.5 + (i % 8) * 0.43, 0.035, 1.2 + Math.floor(i / 8) * 0.36, i % 3 ? C.stonePale : C.stoneDark, { vary: 0.16 });
+  // Башня: каменный низ, гульбище и ярус терема под шатром
+  k.at(-0.85, 0.04, -0.5, () => {
+    cabin(k, { w: 1.36, d: 1.36, h: 1.95, y: 0.1, base: 'stone', r: 0.062 });
+    k.box(1.62, 0.07, 1.62, 0, 2.03, 0, C.trim);
+    planks(k, 1.46, 0.42, 1.46, 0, 2.1, 0, C.logPale);
+    // Часы-розетка на юбке с улицы
+    k.at(0, 2.31, 0.77, () => {
+      k.cone(0.17, 0.17, 0.05, 12, 0, 0, 0, C.white, { rx: PI / 2 });
+      k.box(0.03, 0.21, 0.03, 0, 0, 0.04, C.iron, { vary: 0 });
+      k.box(0.17, 0.03, 0.03, 0.03, 0.05, 0.04, C.iron, { vary: 0 });
+      k.cone(0.03, 0.03, 0.04, 6, 0, 0, 0.05, '#d6a83a', { rx: PI / 2 });
+    });
+    for (const s of [-1, 1]) {
+      k.box(1.56, 0.045, 0.045, 0, 2.57, s * 0.75, C.plank);
+      k.box(0.045, 0.045, 1.56, s * 0.75, 2.57, 0, C.plank);
+      for (const t of [-1, 1]) k.box(0.05, 0.24, 0.05, t * 0.73, 2.45, s * 0.73, C.plankDark);
+    }
+    for (let i = 0; i < 4; i++) {
+      k.at(0, 0, 0, () => {
+        for (const x of [-0.36, 0, 0.36]) win(k, x, 2.2, 0.73, 0, { w: 0.15, h: 0.2, crown: false });
+        win(k, 0, 1.3, 0.75, 0, { w: 0.2, h: 0.26, crown: true });
+      }, (i * PI) / 2);
+    }
+    // Ярус терема над гульбищем
+    k.at(0, 2.68, 0, () => {
+      cabin(k, { w: 1.14, d: 1.14, h: 0.8, y: 0.04, base: 'none', color: C.logPale, r: 0.055 });
+      k.box(1.34, 0.07, 1.34, 0, 0.87, 0, C.trim);
+      for (let i = 0; i < 4; i++) {
+        k.at(0, 0, 0, () => {
+          for (const x of [-0.3, 0.3]) win(k, x, 0.5, 0.6, 0, { w: 0.17, h: 0.24, crown: true });
+        }, (i * PI) / 2);
+      }
+      tent(k, 1.0, 1.4, 8, 0, 0.94, 0, C.red);
+      k.cone(0.11, 0.11, 0.24, 8, 0, 2.42, 0, C.trim);
+      flag(k, 0, 0, 2.58, 0.7, 1.6);
+    });
+  });
+  // Палаты выше, с резным фризом
+  k.at(0.55, 0.04, 0.02, () => {
+    cabin(k, { w: 2.0, d: 1.5, h: 1.25, y: 0.12, base: 'stone', color: C.logPale, r: 0.058 });
+    k.box(2.1, 0.1, 1.6, 0, 1.34, 0, C.trim);
+    for (let i = 0; i < 7; i++) k.box(0.14, 0.09, 0.05, -0.84 + i * 0.28, 1.44, 0.79, C.trim);
+    roof(k, { w: 2.0, d: 1.5, h: 0.9, y: 1.37, style: 'shingle', color: C.red, boards: C.white, horse: true, over: 0.2, gable: C.trim });
+    for (const x of [-0.72, 0.66]) win(k, x, 0.64, 0.81, 0, { w: 0.22, h: 0.28, shutter: C.blue, crown: true });
+    for (const z of [-0.34, 0.34]) win(k, 1.06, 0.64, z, PI / 2, { w: 0.22, h: 0.28, shutter: C.blue, crown: true });
+    for (const x of [-0.5, 0.5]) win(k, x, 0.64, -0.81, PI, { w: 0.22, h: 0.28, crown: true });
+  });
+  k.at(-0.5, 0.04, -1.22, () => {
+    cabin(k, { w: 1.3, d: 0.8, h: 0.6, y: 0.08 });
+    roof(k, { w: 1.3, d: 0.8, h: 0.5, y: 0.68, style: 'plank', boards: C.white });
+  });
+  // Крыльцо с каменными колоннами и ступенями
+  door(k, 0.5, 0.3, 0.86, 0, { w: 0.44, h: 0.58, frame: C.white, color: C.blue });
+  k.at(0.5, 0, 0, () => {
+    porch(k, 0, 0.8, { w: 0.96, d: 0.62, y: 0.3, h: 0.72, style: 'shingle', color: C.red, post: C.white });
+    for (const s of [-1, 1]) {
+      const x = s * 0.66;
+      k.box(0.24, 0.5, 0.02, x, 0.66, 0.83, '#808080', { tint: 1 });
+      k.face([[x - 0.12, 0.66, 0.842], [x, 0.54, 0.842], [x + 0.12, 0.66, 0.842]], '#808080', { tint: 1 });
+    }
+  });
+  for (const x of [-0.08, 1.08]) {
+    k.box(0.2, 0.1, 0.2, x, 0.05, 1.2, C.stonePale, { vary: 0.08 });
+    k.cone(0.07, 0.06, 0.78, 8, x, 0.49, 1.2, C.stonePale, { vary: 0.05 });
+    k.box(0.18, 0.08, 0.18, x, 0.92, 1.2, C.trim);
+    k.box(0.05, 0.62, 0.05, x, 0.31, 1.56, C.logDark);
+    k.blob(0.06, 0.07, 0.06, x, 0.7, 1.56, '#ffd76a', { glow: 1, rough: 0.3 });
+  }
+  k.box(1.2, 0.14, 0.34, 0.5, -0.05, 1.6, C.stonePale, { vary: 0.08 });
+  k.box(1.34, 0.14, 0.3, 0.5, -0.12, 1.86, C.stonePale, { vary: 0.08 });
+  // Знамёна по трем углам
+  flag(k, -1.62, 1.4, 0.04, 1.05, 0.8);
+  flag(k, 1.66, 1.34, 0.04, 1.05, 0.8);
+  flag(k, 1.66, -1.4, 0.04, 1.05, 0.8);
+  well(k, -1.22, 1.32);
+  bench(k, 1.42, 1.5, 0);
+  bench(k, -1.36, 0.4, PI / 2);
+  barrel(k, 1.66, 0.96);
+  crate(k, 1.62, 0.7, 0.03, 0.2, 0.3);
+  k.blob(0.1, 0.08, 0.1, -1.52, 0.1, 1.06, C.leaf, { rough: 0.35 });
+  k.blob(0.07, 0.06, 0.07, -1.4, 0.09, 1.18, '#cf5f6e', { rough: 0.35 });
+  k.blob(0.06, 0.05, 0.06, -1.3, 0.08, 1.04, '#e0b23c', { rough: 0.35 });
+  return { smoke: [chimney(k, 1.12, -0.36, 1.8, 2.7, C.brick, 0.12)] };
+};
+
+/** Уровень 4: белокаменная ратуша Расцвета — каменный ярус, крупные часы, золотой шпиль. */
+const hall4: Make = (k) => {
+  k.box(3.74, 0.4, 3.64, 0, -0.3, 0.02, C.stonePale, { vary: 0.05 });
+  for (let i = 0; i < 16; i++) k.box(0.34, 0.02, 0.26, -1.5 + (i % 8) * 0.43, 0.035, 1.2 + Math.floor(i / 8) * 0.36, i % 3 ? C.stonePale : C.stoneDark, { vary: 0.16 });
+  // Каменная башня с кокошниками, гульбищем и ярусом терема
+  k.at(-0.85, 0.04, -0.5, () => {
+    k.box(1.5, 1.75, 1.5, 0, 0.975, 0, C.stonePale, { vary: 0.05 });
+    for (const s of [-1, 1]) for (const z of [-0.54, 0, 0.54]) k.box(0.18, 0.16, 0.16, s * 0.72, 0.5 + Math.abs(z), z, C.stone, { vary: 0.1 });
+    k.box(1.72, 0.08, 1.72, 0, 1.9, 0, C.trim);
+    for (let i = 0; i < 6; i++) {
+      const u = -0.6 + i * 0.24;
+      for (const s of [-1, 1]) {
+        k.box(0.12, 0.1, 0.07, u, 1.99, s * 0.8, C.trim);
+        k.box(0.07, 0.1, 0.12, s * 0.8, 1.99, u, C.trim);
+      }
+    }
+    planks(k, 1.46, 0.42, 1.46, 0, 2.1, 0, C.logPale);
+    // Крупные часы-розетка
+    k.at(0, 2.31, 0.77, () => {
+      k.cone(0.24, 0.24, 0.06, 12, 0, 0, 0, C.white, { rx: PI / 2 });
+      k.cone(0.19, 0.19, 0.065, 12, 0, 0, 0, C.trim, { rx: PI / 2 });
+      k.box(0.035, 0.29, 0.035, 0, 0, 0.05, C.iron, { vary: 0 });
+      k.box(0.23, 0.035, 0.035, 0.04, 0.07, 0.05, C.iron, { vary: 0 });
+      k.box(0.05, 0.05, 0.04, 0, 0, 0.055, '#d6a83a');
+    });
+    for (const s of [-1, 1]) {
+      k.box(1.56, 0.045, 0.045, 0, 2.57, s * 0.75, C.plank);
+      k.box(0.045, 0.045, 1.56, s * 0.75, 2.57, 0, C.plank);
+      for (const t of [-1, 1]) {
+        k.box(0.05, 0.24, 0.05, t * 0.73, 2.45, s * 0.73, C.plankDark);
+        k.blob(0.055, 0.065, 0.055, t * 0.73, 2.68, s * 0.73, '#ffd76a', { glow: 1, rough: 0.3 });
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      k.at(0, 0, 0, () => {
+        for (const x of [-0.36, 0, 0.36]) win(k, x, 2.2, 0.73, 0, { w: 0.15, h: 0.2, crown: false });
+        win(k, 0, 1.3, 0.79, 0, { w: 0.2, h: 0.26, crown: true });
+      }, (i * PI) / 2);
+    }
+    // Ярус терема и золотой шпиль
+    k.at(0, 2.68, 0, () => {
+      cabin(k, { w: 1.14, d: 1.14, h: 0.85, y: 0.04, base: 'none', color: C.logPale, r: 0.055 });
+      k.box(1.36, 0.08, 1.36, 0, 0.92, 0, C.trim);
+      for (let i = 0; i < 6; i++) {
+        const u = -0.42 + i * 0.17;
+        for (const s of [-1, 1]) k.box(0.09, 0.08, 0.06, u, 1.0, s * 0.55, C.trim);
+      }
+      for (let i = 0; i < 4; i++) {
+        k.at(0, 0, 0, () => {
+          for (const x of [-0.3, 0.3]) win(k, x, 0.52, 0.6, 0, { w: 0.17, h: 0.24, crown: true });
+        }, (i * PI) / 2);
+      }
+      tent(k, 1.02, 1.55, 8, 0, 1.0, 0, C.red);
+      k.cone(0.13, 0.13, 0.3, 8, 0, 2.63, 0, '#d6a83a');
+      k.cone(0.1, 0, 0.26, 8, 0, 2.91, 0, '#d6a83a');
+      flag(k, 0, 0, 3.1, 0.7, 1.7);
+    });
+  });
+  // Палаты: два яруса высоты, резной фриз, аттик на торце
+  k.at(0.55, 0.04, 0.02, () => {
+    cabin(k, { w: 2.0, d: 1.5, h: 1.4, y: 0.12, base: 'stone', color: C.logPale, r: 0.058 });
+    k.box(2.12, 0.1, 1.62, 0, 1.48, 0, C.trim);
+    for (let i = 0; i < 7; i++) k.box(0.14, 0.1, 0.05, -0.84 + i * 0.28, 1.59, 0.8, C.trim);
+    roof(k, { w: 2.0, d: 1.5, h: 0.95, y: 1.62, style: 'shingle', color: C.red, boards: C.white, horse: true, over: 0.2, gable: C.trim });
+    for (const x of [-0.72, 0, 0.66]) win(k, x, 0.72, 0.81, 0, { w: 0.22, h: 0.3, shutter: C.blue, crown: true });
+    for (const z of [-0.34, 0.34]) win(k, 1.06, 0.72, z, PI / 2, { w: 0.22, h: 0.3, shutter: C.blue, crown: true });
+    for (const x of [-0.5, 0.5]) win(k, x, 0.72, -0.81, PI, { w: 0.22, h: 0.3, crown: true });
+    win(k, 1.02, 2.06, 0, PI / 2, { w: 0.17, h: 0.2, crown: true });
+  });
+  k.at(-0.5, 0.04, -1.22, () => {
+    cabin(k, { w: 1.3, d: 0.8, h: 0.6, y: 0.08 });
+    roof(k, { w: 1.3, d: 0.8, h: 0.5, y: 0.68, style: 'plank', boards: C.white });
+  });
+  // Широкое крыльцо с колоннами и двумя маршами ступеней
+  door(k, 0.5, 0.34, 0.86, 0, { w: 0.48, h: 0.62, frame: C.white, color: C.blue });
+  k.at(0.5, 0, 0, () => {
+    porch(k, 0, 0.8, { w: 1.2, d: 0.7, y: 0.34, h: 0.78, style: 'shingle', color: C.red, post: C.white });
+    for (const s of [-1, 1]) {
+      const x = s * 0.78;
+      k.box(0.24, 0.5, 0.02, x, 0.7, 0.9, '#808080', { tint: 1 });
+      k.face([[x - 0.12, 0.7, 0.912], [x, 0.58, 0.912], [x + 0.12, 0.7, 0.912]], '#808080', { tint: 1 });
+    }
+  });
+  for (const x of [-0.14, 1.14]) {
+    k.box(0.22, 0.1, 0.22, x, 0.05, 1.18, C.stone, { vary: 0.08 });
+    k.cone(0.075, 0.065, 0.84, 8, x, 0.52, 1.18, C.stonePale, { vary: 0.05 });
+    k.box(0.2, 0.09, 0.2, x, 0.98, 1.18, C.trim);
+    k.box(0.06, 1.0, 0.06, x, 0.5, 1.6, C.logDark);
+    k.blob(0.07, 0.08, 0.07, x, 1.08, 1.6, '#ffd76a', { glow: 1, rough: 0.3 });
+  }
+  k.box(1.3, 0.14, 0.34, 0.5, -0.05, 1.58, C.stonePale, { vary: 0.08 });
+  k.box(1.46, 0.14, 0.3, 0.5, -0.12, 1.85, C.stonePale, { vary: 0.08 });
+  // Четыре знамени по углам белокаменного основания
+  flag(k, -1.64, 1.44, 0.04, 1.15, 0.85);
+  flag(k, 1.68, 1.4, 0.04, 1.15, 0.85);
+  flag(k, -1.64, -1.46, 0.04, 1.15, 0.85);
+  flag(k, 1.68, -1.42, 0.04, 1.15, 0.85);
+  well(k, -1.22, 1.32);
+  bench(k, 1.42, 1.5, 0);
+  bench(k, -1.38, 0.4, PI / 2);
+  barrel(k, 1.66, 0.96);
+  crate(k, 1.62, 0.7, 0.03, 0.2, 0.3);
+  k.blob(0.1, 0.08, 0.1, -1.52, 0.1, 1.06, C.leaf, { rough: 0.35 });
+  k.blob(0.07, 0.06, 0.07, -1.4, 0.09, 1.18, '#cf5f6e', { rough: 0.35 });
+  k.blob(0.06, 0.05, 0.06, -1.3, 0.08, 1.04, '#e0b23c', { rough: 0.35 });
+  k.blob(0.09, 0.07, 0.09, 1.44, 0.1, 1.42, C.leaf, { rough: 0.35 });
+  k.blob(0.06, 0.05, 0.06, 1.3, 0.08, 1.5, '#e0b23c', { rough: 0.35 });
+  return { smoke: [chimney(k, 1.12, -0.36, 2.1, 3.1, C.brick, 0.12)] };
 };
 
 const warehouse: Make = (k) => {
@@ -704,7 +969,7 @@ const charcoal: Make = (k) => {
 };
 
 const MAKE: Record<Kind, Make[]> = {
-  townhall: [townhall], house: [house1, house2, house3], warehouse: [warehouse], garden: [garden], school: [school],
+  townhall: [hall1, hall2, hall3, hall4], house: [house1, house2, house3], warehouse: [warehouse], garden: [garden], school: [school],
   tavern: [tavern], tradepost: [tradepost], gatherer: [gatherer], fisher: [fisher], hunter: [hunter], field: [field],
   mill: [mill], bakery: [bakery], lumberjack: [lumberjack], forester: [forester], quarry: [quarry], claypit: [claypit],
   mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy],
@@ -714,7 +979,9 @@ export const HOUSE_VARIANTS = 3;
 
 const cache = new Map<string, Model>();
 
-export const modelKey = (kind: Kind, lvl = 1, variant = 0) => (kind === 'house' ? `house${lvl}${variant}` : kind);
+/** У домов — уровень и вариант отделки, у ратуши — своя модель на каждый уровень. */
+export const modelKey = (kind: Kind, lvl = 1, variant = 0) =>
+  kind === 'house' ? `house${lvl}${variant}` : kind === 'townhall' ? `townhall${lvl}` : kind;
 
 /** Модель здания; дома отличаются уровнем и вариантом отделки. */
 export function buildingModel(kind: Kind, lvl = 1, variant = 0): Model {
