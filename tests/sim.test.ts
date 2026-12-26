@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, footprint, type Kind } from '../src/shared/buildings';
+import { BUILDINGS, MOVE_COST, footprint, type Kind } from '../src/shared/buildings';
 import { claimError, idx, placementError } from '../src/shared/placement';
 import type { Command } from '../src/shared/protocol';
 import { RES, type Res } from '../src/shared/resources';
@@ -291,5 +291,63 @@ describe('несколько городов на карте', () => {
         }
       }
     }
+  });
+});
+
+describe('копирование и перемещение зданий', () => {
+  /** Город с готовым домом и запасом монет/материалов. */
+  function townWithHouse() {
+    const w = new World('переезд');
+    const t = settle(w);
+    t.gold = 100;
+    t.res.wood += 500;
+    t.res.stone += 500;
+    const [x, y] = spotFor(w, t, 'house');
+    expect(run(w, t, { k: 'build', b: 'house', x, y, r: 0 }, 'тест')).toBeNull();
+    const house = [...w.buildingsOf(t.id)].find((q) => q.kind === 'house')!;
+    house.done = true;
+    house.work = BUILDINGS.house.work;
+    return { w, t, house, x, y };
+  }
+
+  it('переезд: монеты списаны, здание на новом месте, старое свободно', () => {
+    const { w, t, house, x, y } = townWithHouse();
+    const [nx, ny] = spotFor(w, t, 'house');
+    expect(nx !== x || ny !== y).toBe(true);
+    const gold = t.gold;
+    expect(run(w, t, { k: 'move', id: house.id, x: nx, y: ny, r: 0 }, 'тест')).toBeNull();
+    expect([house.x, house.y]).toEqual([nx, ny]);
+    expect(t.gold).toBe(gold - MOVE_COST);
+    expect(w.bat[idx(x, y)]).toBe(0);
+    expect(w.bat[idx(nx, ny)]).toBe(house.id);
+    expect(house.done).toBe(true);
+  });
+
+  it('переезд на своё же место, ратуши и без монет запрещены', () => {
+    const { w, t, house, x, y } = townWithHouse();
+    expect(run(w, t, { k: 'move', id: house.id, x, y, r: 0 }, 'тест')).toContain('уже на этом месте');
+    const hall = w.buildings.get(t.hall)!;
+    const [hx, hy] = spotFor(w, t, 'warehouse');
+    expect(run(w, t, { k: 'move', id: hall.id, x: hx, y: hy, r: 0 }, 'тест')).toContain('Ратушу');
+    t.gold = MOVE_COST - 1;
+    const [nx, ny] = spotFor(w, t, 'house');
+    expect(run(w, t, { k: 'move', id: house.id, x: nx, y: ny, r: 0 }, 'тест')).toBe(`Нужно ${MOVE_COST} монет`);
+    expect([house.x, house.y]).toEqual([x, y]);
+  });
+
+  it('копия здания получает настройки образца: работников, приоритет, культуру', () => {
+    const { w, t } = townWithHouse();
+    t.techs.push('farming');
+    const [fx, fy] = spotFor(w, t, 'field');
+    expect(run(w, t, { k: 'build', b: 'field', x: fx, y: fy, r: 0, want: 2, prio: true, crop: 'wheat' }, 'тест')).toBeNull();
+    const field = [...w.buildingsOf(t.id)].find((q) => q.kind === 'field')!;
+    expect(field.want).toBe(2);
+    expect(field.prio).toBe(true);
+    expect(field.crop).toBe('wheat');
+    // want больше нормы урезается
+    const [gx, gy] = spotFor(w, t, 'gatherer');
+    expect(run(w, t, { k: 'build', b: 'gatherer', x: gx, y: gy, r: 0, want: 999 }, 'тест')).toBeNull();
+    const g = [...w.buildingsOf(t.id)].find((q) => q.kind === 'gatherer')!;
+    expect(g.want).toBe(BUILDINGS.gatherer.jobs);
   });
 });

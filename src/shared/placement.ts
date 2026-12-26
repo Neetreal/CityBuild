@@ -107,6 +107,8 @@ export function placementError(
   home = 0,
   /** Городы основателя: для новой ратуши — не дальше двух провинций от ратуши. */
   near?: readonly number[],
+  /** Здание, которое переезжает: его собственные клетки место не занимают. */
+  ignore = 0,
 ): string | null {
   const def = BUILDINGS[kind];
   const [w, h] = footprint(kind, rot);
@@ -116,7 +118,7 @@ export function placementError(
     for (let tx = x; tx < x + w; tx++) {
       const i = idx(tx, ty);
       if (!isLand(g.map.terrain[i])) return g.map.terrain[i] === Terrain.rock ? 'Мешают горы' : 'Нельзя строить на воде';
-      if (g.bat[i]) return 'Место занято';
+      if (g.bat[i] && g.bat[i] !== ignore) return 'Место занято';
       if (g.road[i]) return 'Здесь дорога';
       if (isDeposit(g.obj[i])) return 'Мешают залежи';
       if (kind === 'townhall') {

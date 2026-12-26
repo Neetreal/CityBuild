@@ -1,7 +1,7 @@
 // Карточка выбранного здания или жителя.
 import { useSignal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
-import { BUILDINGS, HALL_MAX, HALL_UPGRADES, HOUSE_LEVELS } from '../../shared/buildings';
+import { BUILDINGS, HALL_MAX, HALL_UPGRADES, HOUSE_LEVELS, MOVE_COST } from '../../shared/buildings';
 import { ADULT_AGE, AGE_PER_YEAR, TICKS_PER_YEAR } from '../../shared/config';
 import type { Act, BuildingView, TownView } from '../../shared/protocol';
 import { RESOURCES, RES_GEN, type Res, type ResMap } from '../../shared/resources';
@@ -126,6 +126,18 @@ function BuildingCard({ b, t }: { b: BuildingView; t: TownView }) {
         </ul>
       )}
 
+      {b.k !== 'townhall' && (
+        <div class="row">
+          <button
+            class="btn thin" title="Поставить такое же здание с теми же настройками (или Ctrl+клик по зданию)"
+            onClick={() => S.setTool({ k: 'build', b: b.k, copy: { want: b.want, prio: b.prio, crop: b.crop ?? 'turnip' } })}
+          ><Icon n="copy" size={18} />Копировать</button>
+          <button
+            class="btn thin" disabled={t.gold < MOVE_COST} title={t.gold < MOVE_COST ? `Нужно ${MOVE_COST} монет` : 'Поднять здание и поставить на новом месте'}
+            onClick={() => S.setTool({ k: 'move', id: b.id })}
+          ><Icon n="move" size={18} />Переместить · {MOVE_COST} монет</button>
+        </div>
+      )}
       {b.k !== 'townhall' && (
         <footer>
           {sure.value ? (

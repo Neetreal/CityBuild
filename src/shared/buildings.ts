@@ -219,6 +219,8 @@ export const HOUSE_LEVELS = [
 ] as const;
 
 export const ROAD_COST = 1;
+/** Перемещение готового здания на новое место, монет. */
+export const MOVE_COST = 10;
 export const BRIDGE_COST = 8;
 
 export type Rot = 0 | 1 | 2 | 3;

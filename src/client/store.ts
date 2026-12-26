@@ -1,14 +1,22 @@
 // Общее состояние клиента для интерфейса. Сам мир живёт в Game, здесь только то, что показывают панели.
 import { computed, signal } from '@preact/signals';
 import type { Kind } from '../shared/buildings';
-import type { ChatLine, CitizenDetail, LogEntry, PlayerView, TownView } from '../shared/protocol';
+import type { ChatLine, CitizenDetail, Crop, LogEntry, PlayerView, TownView } from '../shared/protocol';
 import { PLAYER_COLORS } from '../shared/config';
 import type { Game } from './game';
+
+/** Настройки образца для «копировать здание»: сколько работников, приоритет, культура поля. */
+export interface CopySettings {
+  want: number;
+  prio: boolean;
+  crop: Crop;
+}
 
 export type Tool =
   | { k: 'look' }
   | { k: 'found' }
-  | { k: 'build'; b: Kind }
+  | { k: 'build'; b: Kind; copy?: CopySettings }
+  | { k: 'move'; id: number }
   | { k: 'road' }
   | { k: 'mark' }
   | { k: 'land' }
