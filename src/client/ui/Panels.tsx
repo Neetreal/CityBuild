@@ -4,7 +4,7 @@ import { useSignal } from '@preact/signals';
 import { Fragment, type ComponentChildren, type Ref } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { BUILDINGS } from '../../shared/buildings';
-import { SPEEDS, seasonOf } from '../../shared/config';
+import { SPEEDS, TICKS_PER_YEAR, seasonOf } from '../../shared/config';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
 import type { TownView } from '../../shared/protocol';
 import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
@@ -33,6 +33,38 @@ export function Window({ title, icon, wide, cls, bodyRef, onClose, children }: {
 
 export function Meter({ v, bad }: { v: number; bad?: boolean }) {
   return <i class={bad ? 'bar bad' : 'bar'}><i style={`width:${Math.max(0, Math.min(100, v))}%`} /></i>;
+}
+
+/** Мини-график истории: золотая линия и мягкая заливка под ней. */
+function Spark({ vals, max }: { vals: number[]; max?: number }) {
+  const W = 120;
+  const H = 34;
+  const pad = 2;
+  const hi = Math.max(max ?? 0, ...vals, 1);
+  const lo = Math.min(0, ...vals);
+  const span = hi - lo || 1;
+  const x = (i: number) => pad + (i * (W - pad * 2)) / Math.max(1, vals.length - 1);
+  const y = (v: number) => H - pad - ((v - lo) / span) * (H - pad * 2);
+  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  return (
+    <svg class="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      <polygon points={`${pad},${H - pad} ${pts} ${W - pad},${H - pad}`} />
+      <polyline points={pts} />
+    </svg>
+  );
+}
+
+/** Строка статистики: подпись, график истории, текущее значение. */
+function StatRow({ label, vals, now, suffix = '', max }: { label: string; vals: number[]; now: number; suffix?: string; max?: number }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        <Spark vals={vals} max={max} />
+        <b>{now}{suffix}</b>
+      </dd>
+    </div>
+  );
 }
 
 const close = () => (S.panel.value = null);
@@ -365,6 +397,8 @@ function TownSheet({ t }: { t: TownView }) {
   const kids = t.pop - t.adults;
   const problems = problemsOf(t);
   const food = FOODS.reduce((s, r) => s + t.res[r], 0);
+  const hist = S.stats.value[t.id] ?? [];
+  const spanYears = hist.length > 1 ? (hist[hist.length - 1].t - hist[0].t) / TICKS_PER_YEAR : 0;
   const parts: [string, number, string][] = [
     ['Еда', t.parts.food, t.variety < 3 ? `На столе ${t.variety || 'ни одного'} ${plural(t.variety, 'вид', 'вида', 'видов')} еды. Чем разнообразнее, тем лучше` : 'Стол сытный и разнообразный'],
     ['Жильё', t.parts.home, t.homeless ? `Без дома: ${t.homeless}. Постройте ещё дома` : t.parts.home < 70 ? 'Керамика поднимет дома до 2-го уровня, сады сделают их приятнее' : 'Дома уютные'],
@@ -405,6 +439,20 @@ function TownSheet({ t }: { t: TownView }) {
           <div><dt>{name}</dt><dd><Meter v={v} bad={v < 40} /><b>{v}</b><small>{why}</small></dd></div>
         ))}
       </dl>
+      <h3>Статистика</h3>
+      {hist.length < 2 ? (
+        <p class="dim">Графики появятся через несколько сезонов: замеры идут каждые полмесяца игры.</p>
+      ) : (
+        <>
+          <dl class="stats">
+            <StatRow label="Население" vals={hist.map((h) => h.pop)} now={t.pop} />
+            <StatRow label="Еда" vals={hist.map((h) => h.food)} now={food} />
+            <StatRow label="Золото" vals={hist.map((h) => h.gold)} now={t.gold} />
+            <StatRow label="Настроение" vals={hist.map((h) => h.happy)} now={t.happy} suffix="%" max={100} />
+          </dl>
+          <p class="dim small">История за {spanYears < 1 ? 'первый год' : `${Math.round(spanYears)} ${plural(Math.round(spanYears), 'год', 'года', 'лет')}`}; замеры каждые полмесяца игры.</p>
+        </>
+      )}
       <h3>Жители</h3>
       <p>{settlers}</p>
       <dl class="facts">

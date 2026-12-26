@@ -118,6 +118,7 @@ function start() {
     if (now - shown < 250) return;
     shown = now;
     S.tick.value = Math.max(0, Math.floor(view.game.time));
+    S.sampleStats();
   };
   requestAnimationFrame(loop);
   initSound();
