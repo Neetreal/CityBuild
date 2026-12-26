@@ -64,7 +64,7 @@ export function townView(w: World, t: Town): TownView {
     res: Object.fromEntries(RES.map((r) => [r, Math.floor(t.res[r])])) as Record<Res, number>,
     cap: storageCap(w, t), gold: Math.floor(t.gold), income: t.income,
     sci: Math.floor(t.sci), sciRate: Math.round(adults * 2 + (teachers * TICKS_PER_SEASON * 2.2) / 185),
-    techs: t.techs, research: t.research, pop, adults, free, minFree: t.minFree, beds, homeless,
+    techs: t.techs, research: t.research, hallLvl: w.buildings.get(t.hall)?.lvl ?? 1, pop, adults, free, minFree: t.minFree, beds, homeless,
     happy: Math.round(t.happy),
     parts: { food: Math.round(t.parts.food), home: Math.round(t.parts.home), heat: Math.round(t.parts.heat), fun: Math.round(t.parts.fun) },
     variety: t.variety, toolCover: Math.round(t.toolCover * 100) / 100, tradeLeft: tradeLeft(w, t),

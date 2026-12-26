@@ -27,6 +27,9 @@ export interface TechDef {
   needs: TechId[];
 }
 
+/** Технологии эпохи доступны, только когда ратуша улучшена до этого уровня. */
+export const HALL_FOR_ERA = [1, 2, 3] as const;
+
 /** Эпоха открывается, когда изучено нужное число технологий предыдущей. */
 export const ERAS = [
   { name: 'Тёмные века', need: 0 },
@@ -81,7 +84,7 @@ export function eraOf(done: readonly TechId[]): number {
   return era;
 }
 
-export function canResearch(id: TechId, done: readonly TechId[]): boolean {
+export function canResearch(id: TechId, done: readonly TechId[], hallLvl = 1): boolean {
   if (done.includes(id)) return false;
-  return TECH[id].era <= eraOf(done) && TECH[id].needs.every((n) => done.includes(n));
+  return hallLvl >= HALL_FOR_ERA[TECH[id].era] && TECH[id].era <= eraOf(done) && TECH[id].needs.every((n) => done.includes(n));
 }

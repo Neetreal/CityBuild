@@ -420,7 +420,7 @@ export function Shelf() {
   const pick = (k: 'look' | 'road' | 'mark' | 'land' | 'raze') => () => S.setTool(tool.k === k ? { k: 'look' } : { k });
   const open = (p: S.Panel) => () => (S.panel.value = S.panel.value === p ? null : p);
   const about = hover.value ?? (tool.k === 'build' ? tool.b : null);
-  const idle = !t.research && TECHS.some((id) => canResearch(id, t.techs));
+  const idle = !t.research && TECHS.some((id) => canResearch(id, t.techs, t.hallLvl));
   return (
     <footer class="shelf">
       {S.shelf.value && (
