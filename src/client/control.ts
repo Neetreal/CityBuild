@@ -1,5 +1,5 @@
 // Мышь, клавиатура, касания и инструменты игрока.
-import { BRIDGE_COST, BUILDINGS, KINDS, Obj, ROAD_COST, footprint, isTree, type Kind } from '../shared/buildings';
+import { BRIDGE_COST, BUILDINGS, KINDS, MOVE_COST, Obj, ROAD_COST, footprint, isTree, type Kind } from '../shared/buildings';
 import { SIZE } from '../shared/config';
 import { claimCost, claimError, countTargets, idx, inside, ownerAt, placementError, roadError, roadLine } from '../shared/placement';
 import { MARK_BERRIES, MARK_STONE, MARK_TREES, type Status } from '../shared/protocol';
@@ -60,7 +60,7 @@ export class Control {
   private mouse = { x: innerWidth / 2, y: innerHeight / 2, over: false };
   private readonly keys = new Set<string>();
   private readonly touches = new Map<number, { x: number; y: number }>();
-  private drag: { id: number; button: number; x: number; y: number; moved: boolean; from: Cell | null; alt: boolean } | null = null;
+  private drag: { id: number; button: number; x: number; y: number; moved: boolean; from: Cell | null; alt: boolean; ctrl: boolean } | null = null;
   private pinch: { d: number; a: number; x: number; y: number } | null = null;
   private lastCursor = { t: 0, key: '' };
   private planKey = '';
@@ -115,7 +115,7 @@ export class Control {
       }
       if (this.touches.size > 2) return;
     }
-    this.drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, moved: false, from: this.cell(e.clientX, e.clientY), alt: e.altKey };
+    this.drag = { id: e.pointerId, button: e.button, x: e.clientX, y: e.clientY, moved: false, from: this.cell(e.clientX, e.clientY), alt: e.altKey, ctrl: e.ctrlKey };
     if (e.button === 1) e.preventDefault();
   }
 
@@ -186,9 +186,13 @@ export class Control {
       if (!d.moved) this.back();
     } else if (d.button === 0) {
       if (d.alt && !d.moved) this.ping(e.clientX, e.clientY);
+      else if (!d.moved && t.k === 'look' && d.ctrl && this.copyAt(e.clientX, e.clientY)) {}
       else if (!d.moved && this.finger && (t.k === 'land' || t.k === 'raze') && this.arm(t.k, e.clientX, e.clientY)) this.planKey = '';
       else if (this.paints()) this.stroke(d.from, this.cell(e.clientX, e.clientY), d.moved);
-      else if (!d.moved && this.finger && (t.k === 'build' || t.k === 'found')) this.tap(t.k === 'found' ? 'townhall' : t.b, e.clientX, e.clientY);
+      else if (!d.moved && this.finger && (t.k === 'build' || t.k === 'found' || (t.k === 'move' && this.game?.buildings.has(t.id)))) {
+        const bk = t.k === 'move' ? this.game!.buildings.get(t.id)!.k : t.k === 'build' ? t.b : 'townhall';
+        this.tap(bk, e.clientX, e.clientY);
+      }
       else if (!d.moved) this.click(e.clientX, e.clientY, e.shiftKey);
     }
     if (this.finger) {
@@ -317,6 +321,16 @@ export class Control {
     this.pending = this.anchor(kind, px, py);
   }
 
+  /** Ctrl+клик по зданию: то же здание, с теми же настройками. Вернуть false — обычный выбор. */
+  private copyAt(px: number, py: number): boolean {
+    const town = S.town.value;
+    const b = town ? this.view.buildingAt(px, py) : undefined;
+    if (!b || b.k === 'townhall' || b.t !== town!.id) return false;
+    S.setTool({ k: 'build', b: b.k, copy: { want: b.want, prio: b.prio, crop: b.crop ?? 'turnip' } });
+    playSfx('click');
+    return true;
+  }
+
   private click(px: number, py: number, more: boolean) {
     const g = this.game!;
     const t = S.tool.value;
@@ -328,6 +342,20 @@ export class Control {
       S.selected.value = p ? { k: 'c', id: p.id } : b ? { k: 'b', id: b.id } : null;
       return;
     }
+    if (t.k === 'move') {
+      const b = g.buildings.get(t.id);
+      if (!b) { S.setTool({ k: 'look' }); return; }
+      const at = this.anchor(b.k, px, py);
+      if (!at) return;
+      if (at.x === b.x && at.y === b.y && S.rot.value === b.r) { playSfx('error'); return S.toast('Здание уже на этом месте'); }
+      const err = this.placement(g, b.k, at.x, at.y, b.id);
+      if (err) { playSfx('error'); return S.toast(err); }
+      if ((S.town.value?.gold ?? 0) < MOVE_COST) { playSfx('error'); return S.toast(`Нужно ${MOVE_COST} монет`); }
+      playSfx('build');
+      command({ k: 'move', id: b.id, x: at.x, y: at.y, r: S.rot.value });
+      S.setTool({ k: 'look' });
+      return;
+    }
     if (t.k === 'build' || t.k === 'found') {
       const kind = t.k === 'found' ? 'townhall' : t.b;
       const at = this.anchor(kind, px, py);
@@ -337,7 +365,7 @@ export class Control {
       if (t.k === 'found') S.site.value = { ...at, r: S.rot.value };
       else {
         playSfx('build');
-        command({ k: 'build', b: t.b, x: at.x, y: at.y, r: S.rot.value });
+        command({ k: 'build', b: t.b, x: at.x, y: at.y, r: S.rot.value, ...(t.copy ? { want: t.copy.want, prio: t.copy.prio, crop: t.copy.crop } : {}) });
         // Дома ставят по несколько, остальное обычно по одному
         if (!more && t.b !== 'house' && t.b !== 'field') S.setTool({ k: 'look' });
       }
@@ -392,7 +420,7 @@ export class Control {
     return p && this.anchorAt(kind, p.x, p.z, S.rot.value);
   }
 
-  private placement(g: Game, kind: Kind, x: number, y: number): string | null {
+  private placement(g: Game, kind: Kind, x: number, y: number, ignore = 0): string | null {
     const town = S.town.value;
     const hall = town && [...g.buildings.values()].find((b) => b.k === 'townhall' && b.t === town.id);
     let home = 0;
@@ -401,7 +429,7 @@ export class Control {
       // Область вокруг ратуши одна, берём любую её клетку
       home = g.region[idx(hall.x + (w >> 1), hall.y + (h >> 1))];
     }
-    return placementError(g, kind, x, y, S.rot.value, town?.id ?? 0, home, kind === 'townhall' ? S.self.value?.towns : undefined);
+    return placementError(g, kind, x, y, S.rot.value, town?.id ?? 0, home, kind === 'townhall' ? S.self.value?.towns : undefined, ignore);
   }
 
   // --- Каждый кадр ---
@@ -417,7 +445,7 @@ export class Control {
       else this.follow = 0;
     }
     const t = S.tool.value;
-    if (t.k !== 'build' && t.k !== 'found') this.pending = null;
+    if (t.k !== 'build' && t.k !== 'found' && t.k !== 'move') this.pending = null;
     if (!this.armed.startsWith(t.k)) this.armed = '';
     this.view.setLandMode(t.k === 'land');
     this.view.ground.u.uFert.value = t.k === 'build' && t.b === 'field' ? 1 : 0;
@@ -458,12 +486,13 @@ export class Control {
       view.setGhost('me', { k: 'townhall', ...site, ok: true });
       ghost = true;
       show([]);
-    } else if ((t.k === 'build' || t.k === 'found') && this.mouse.over && !(this.drag?.moved)) {
-      const kind = t.k === 'found' ? 'townhall' : t.b;
-      const at = this.anchor(kind, x, y);
-      if (at) {
+    } else if ((t.k === 'build' || t.k === 'found' || t.k === 'move') && this.mouse.over && !(this.drag?.moved)) {
+      const mb = t.k === 'move' ? g.buildings.get(t.id) : undefined;
+      const kind = t.k === 'found' ? 'townhall' : t.k === 'move' ? mb?.k : t.b;
+      const at = kind ? this.anchor(kind, x, y) : null;
+      if (kind && at) {
         const r = S.rot.value;
-        const err = this.placement(g, kind, at.x, at.y);
+        const err = this.placement(g, kind, at.x, at.y, t.k === 'move' ? t.id : 0);
         const [w, h] = footprint(kind, r);
         view.setGhost('me', { k: kind, ...at, r, ok: !err });
         ghost = true;
@@ -479,7 +508,8 @@ export class Control {
           circle = true;
           for (const i of this.targets(g, kind, at.x, at.y, r)) if (!plan.has(i)) plan.set(i, Plan.target);
         }
-        show(err ? [err] : t.k === 'found' ? [...this.judge(g, at.x + 2, at.y + 2), ...again('выбрать место')] : [...this.advise(g, kind, at.x, at.y, r), ...again('построить')], !!err);
+        const noGold = t.k === 'move' && (S.town.value?.gold ?? 0) < MOVE_COST;
+        show(err ? [err] : noGold ? [`Нужно ${MOVE_COST} монет`] : t.k === 'move' ? [`Переместить: ${MOVE_COST} монет`, ...again('переместить')] : t.k === 'found' ? [...this.judge(g, at.x + 2, at.y + 2), ...again('выбрать место')] : [...this.advise(g, kind, at.x, at.y, r), ...(t.copy ? ['С настройками исходного здания'] : []), ...again('построить')], !!err || noGold);
       } else show([]);
     } else if (t.k === 'road' && this.mouse.over) {
       const to = this.cell(x, y);

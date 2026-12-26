@@ -140,7 +140,8 @@ export interface CitizenDetail {
 
 export type Command =
   | { k: 'found'; x: number; y: number; r: number; name: string }
-  | { k: 'build'; b: Kind; x: number; y: number; r: number }
+  | { k: 'build'; b: Kind; x: number; y: number; r: number; want?: number; prio?: boolean; crop?: Crop }
+  | { k: 'move'; id: number; x: number; y: number; r: number }
   | { k: 'road'; tiles: number[] }
   | { k: 'raze'; id: number }
   | { k: 'unroad'; tiles: number[] }

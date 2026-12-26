@@ -1,13 +1,13 @@
 // Команды игроков. Клиенту не доверяем: каждая проверяется здесь.
 import { SIZE, setSize } from '../shared/config';
-import { BRIDGE_COST, BUILDINGS, HALL_MAX, HALL_UPGRADES, Obj, ROAD_COST, isTree, type Kind } from '../shared/buildings';
+import { BRIDGE_COST, BUILDINGS, HALL_MAX, HALL_UPGRADES, MOVE_COST, Obj, ROAD_COST, isTree, type Kind } from '../shared/buildings';
 import { deal } from '../shared/market';
 import { claimCost, claimError, idx, inside, ownerAt, placementError, roadError } from '../shared/placement';
 import { MARK_BERRIES, MARK_STONE, MARK_TREES, type Command } from '../shared/protocol';
 import { RES, RESOURCES, RES_GEN, type Res } from '../shared/resources';
 import { ERAS, TECH, canResearch, eraOf } from '../shared/tech';
 import { isWater } from '../shared/worldgen';
-import { razeBuilding, startBuilding } from './towns';
+import { moveBuilding, razeBuilding, startBuilding } from './towns';
 import { avail, storageCap, tradeLeft, type Town, type World } from './world';
 
 const int = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -32,7 +32,25 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       if (err) return err;
       if (def.gold && t.gold < def.gold) return `Нужно ${def.gold} монет`;
       t.gold -= def.gold ?? 0;
-      startBuilding(w, t, cmd.b, cmd.x, cmd.y, cmd.r);
+      const nb = startBuilding(w, t, cmd.b, cmd.x, cmd.y, cmd.r);
+      // Копия существующего здания: те же настройки, что у образца
+      if (int(cmd.want)) nb.want = Math.max(0, Math.min(def.jobs, cmd.want));
+      if (cmd.prio) nb.prio = true;
+      if (cmd.b === 'field' && (cmd.crop === 'turnip' || cmd.crop === 'wheat')) nb.crop = cmd.crop;
+      return null;
+    }
+    case 'move': {
+      const b = own(cmd.id);
+      if (!b) return 'Это не ваше здание';
+      if (b.kind === 'townhall') return 'Ратушу переместить нельзя';
+      if (!int(cmd.r) || cmd.r < 0 || cmd.r > 3) return 'Неверный поворот';
+      if (b.x === cmd.x && b.y === cmd.y && b.rot === cmd.r) return 'Здание уже на этом месте';
+      const hall = w.buildings.get(t.hall)!;
+      const err = placementError(w, b.kind, cmd.x, cmd.y, cmd.r, t.id, w.regionAt(...w.door(hall)), undefined, b.id);
+      if (err) return err;
+      if (t.gold < MOVE_COST) return `Нужно ${MOVE_COST} монет`;
+      t.gold -= MOVE_COST;
+      moveBuilding(w, b, cmd.x, cmd.y, cmd.r);
       return null;
     }
     case 'road': {

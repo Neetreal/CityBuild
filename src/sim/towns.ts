@@ -98,13 +98,24 @@ export function finishBuilding(w: World, b: Building) {
   if (b.done) return;
   const def = BUILDINGS[b.kind];
   b.done = true;
-  b.prio = false;
   b.work = def.work;
   w.touch(b);
   w.ch.urgent = true;
   if (b.kind === 'house' || b.kind === 'garden') refreshCharm(w, b.town);
   if (def.cap) w.navVersion++;
   w.log(b.town, 'build', `Построено: ${def.name.toLowerCase()}`, b);
+}
+
+/** Здание переезжает: клетки освобождаются и занимаются заново; работники и жильцы остаются при своих местах. */
+export function moveBuilding(w: World, b: Building, x: number, y: number, r: number) {
+  for (const i of w.footTiles(b)) w.bat[i] = 0;
+  b.x = x;
+  b.y = y;
+  b.rot = r;
+  for (const i of w.footTiles(b)) w.bat[i] = b.id;
+  if (b.kind === 'house' || b.kind === 'garden') refreshCharm(w, b.town);
+  if (BUILDINGS[b.kind].cap) w.navVersion++;
+  w.touch(b);
 }
 
 export function razeBuilding(w: World, b: Building) {
