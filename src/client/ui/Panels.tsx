@@ -3,7 +3,8 @@ import { way } from '#way';
 import { useSignal } from '@preact/signals';
 import { Fragment, type ComponentChildren, type Ref } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { SPEEDS } from '../../shared/config';
+import { BUILDINGS } from '../../shared/buildings';
+import { SPEEDS, seasonOf } from '../../shared/config';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
 import type { TownView } from '../../shared/protocol';
 import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
@@ -12,6 +13,7 @@ import { plural } from '../../shared/text';
 import { command, leaveRoom } from '../net';
 import { playSfx, toggleMuted } from '../sound';
 import * as S from '../store';
+import { scene } from './Hud';
 import { Icon, ResPic, type IconName } from './icons';
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString().replace('.', ',');
@@ -272,8 +274,96 @@ function StockList({ t }: { t: TownView }) {
 
 // --- Город ---
 
+interface Problem {
+  icon: IconName;
+  title: string;
+  text: string;
+  bad?: boolean;
+  act?: string;
+  go?: () => void;
+  spots?: { id: number; name: string; x: number; y: number }[];
+}
+
+/** Что в городе не так прямо сейчас: считается из сводки города и его зданий. */
+function problemsOf(t: TownView): Problem[] {
+  const out: Problem[] = [];
+  const g = S.game.now;
+  const mine = g ? [...g.buildings.values()].filter((b) => b.t === t.id) : [];
+  const food = FOODS.reduce((s, r) => s + t.res[r], 0);
+  const seasons = food / Math.max(1, t.pop * 4.2);
+  const shelf = (cat: string) => () => {
+    close();
+    S.setTool({ k: 'look' });
+    S.shelf.value = cat;
+  };
+
+  if (seasons < 1) {
+    out.push({
+      icon: 'sad',
+      title: food === 0 ? 'Еды нет совсем' : 'Мало еды',
+      bad: seasons < 0.6,
+      text: `Запасов хватит примерно на ${seasons < 1 ? seasons.toFixed(1).replace('.', ',') : 0} ${plural(Math.round(seasons), 'сезон', 'сезона', 'сезонов')}. Поля, хижины собирателя и рыбацкие хижины дадут еду, а ягоды и грибы собирают пометкой.`,
+      act: 'Построить еду',
+      go: shelf('food'),
+    });
+  }
+
+  const noStaff = mine.filter((b) => b.done && b.want > b.staff);
+  if (noStaff.length) {
+    out.push({
+      icon: 'people',
+      title: `${noStaff.length} ${plural(noStaff.length, 'здание', 'здания', 'зданий')} без работников`,
+      bad: t.free === 0,
+      text: 'Сюда люди не идут: освободите жителей от другой работы или постройте дома — подрастут новые взрослые.',
+      spots: noStaff.slice(0, 5).map((b) => ({ id: b.id, name: `${BUILDINGS[b.k].name} (−${b.want - b.staff})`, x: b.x, y: b.y })),
+    });
+  }
+
+  const stored = RES.reduce((s, r) => s + t.res[r], 0);
+  if (t.cap > 0 && stored >= t.cap * 0.98) {
+    out.push({
+      icon: 'stock',
+      title: 'Склад полон',
+      text: `${stored} из ${t.cap}: новое уже не увезти. Постройте ещё склад или продайте излишки торговцам.`,
+      act: 'Открыть торговлю',
+      go: () => {
+        close();
+        S.panel.value = 'trade';
+      },
+    });
+  }
+
+  const winter = seasonOf(S.tick.value) === 3;
+  const cold = mine.filter((b) => b.done && b.k === 'house' && !b.warm).length;
+  const fuel = t.res.wood + t.res.coal;
+  if (winter && (cold > 0 || fuel < t.pop * 2)) {
+    out.push({
+      icon: 'winter',
+      title: cold > 0 ? 'В домах холодно' : 'Мало дров на зиму',
+      bad: cold > 0,
+      text: cold > 0
+        ? `${cold} ${plural(cold, 'дом ещё не натоплен', 'дома ещё не натоплены', 'домов ещё не натоплены')}. Дровосеки запасают древесину, углежог делает уголь — жителям будет теплее.`
+        : `Древесины и угля осталось ${fuel}, а зима только началась. Дровосеки и углежог помогут пережить холода.`,
+      act: 'Добыча',
+      go: shelf('raw'),
+    });
+  }
+
+  if (t.homeless > 0) {
+    out.push({
+      icon: 'town',
+      title: `${t.homeless} ${plural(t.homeless, 'житель без дома', 'жителя без дома', 'жителей без дома')}`,
+      text: 'Им негде спать и греться. Постройте дома — места хватит и им, и новым переселенцам.',
+      act: 'Построить дома',
+      go: shelf('town'),
+    });
+  }
+  return out;
+}
+
 function TownSheet({ t }: { t: TownView }) {
   const kids = t.pop - t.adults;
+  const problems = problemsOf(t);
   const food = FOODS.reduce((s, r) => s + t.res[r], 0);
   const parts: [string, number, string][] = [
     ['Еда', t.parts.food, t.variety < 3 ? `На столе ${t.variety || 'ни одного'} ${plural(t.variety, 'вид', 'вида', 'видов')} еды. Чем разнообразнее, тем лучше` : 'Стол сытный и разнообразный'],
@@ -287,6 +377,28 @@ function TownSheet({ t }: { t: TownView }) {
         : 'С новым сезоном придут переселенцы (кроме зимы).';
   return (
     <Window title={t.name} icon="town" onClose={close}>
+      <h3>Проблемы{problems.length ? ` · ${problems.length}` : ''}</h3>
+      {problems.length ? (
+        <ul class="problems">
+          {problems.map((pr) => (
+            <li class={pr.bad ? 'problem bad' : 'problem'}>
+              <Icon n={pr.icon} size={21} />
+              <div>
+                <b>{pr.title}</b>
+                <p>{pr.text}</p>
+                {pr.spots && (
+                  <div class="row">
+                    {pr.spots.map((sp) => (
+                      <button class="chip" key={sp.id} onClick={() => { close(); S.selected.value = { k: 'b', id: sp.id }; scene.look(sp.x + 1, sp.y + 1); }}>{sp.name}</button>
+                    ))}
+                  </div>
+                )}
+                {pr.act && pr.go && <button class="btn thin" onClick={pr.go}>{pr.act}</button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p class="dim ok">Город справляется: голода, нехватки рук и прочих бед не видно.</p>}
       <h3>Настроение {t.happy}%</h3>
       <dl class="moods">
         {parts.map(([name, v, why]) => (

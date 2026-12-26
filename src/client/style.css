@@ -314,6 +314,15 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .stock-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 34px; }
 .stock-cols td:nth-child(2) { width: 84px; }
 
+/* Проблемы города в окне ратуши */
+.problems { display: grid; gap: 8px; }
+.problem { display: flex; gap: 10px; padding: 9px 12px; border-radius: 7px; background: var(--raise); }
+.problem .icon { color: var(--gold); margin-top: 2px; }
+.problem.bad .icon { color: var(--alarm); }
+.problem > div { display: grid; gap: 5px; justify-items: start; }
+.problem b { font-size: 16px; }
+.problem.bad b { color: var(--alarm); }
+.problem p { color: var(--dim); font-size: 14.5px; line-height: 1.35; }
 .moods { display: grid; gap: 9px; }
 .moods > div { display: grid; grid-template-columns: 84px 1fr; align-items: center; }
 .moods dd { display: grid; grid-template-columns: 1fr 34px; column-gap: 9px; align-items: center; }
