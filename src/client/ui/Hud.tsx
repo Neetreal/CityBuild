@@ -10,6 +10,7 @@ import { FOODS, RES, RESOURCES, type Res } from '../../shared/resources';
 import { TECH, TECHS, canResearch } from '../../shared/tech';
 import { plural } from '../../shared/text';
 import { send } from '../net';
+import { toggleMuted } from '../sound';
 import * as S from '../store';
 import { BuildPic, Icon, ResPic, type IconName } from './icons';
 import { Invite } from './Menu';
@@ -139,6 +140,11 @@ export function TopBar() {
             {Array.from({ length: S.speed.value === 4 ? 3 : S.speed.value || 1 }, () => <Icon n="play" size={13} fill />)}
           </button>
         </div>
+        <button
+          class="square"
+          title={S.muted.value || S.volMaster.value === 0 ? 'Включить звук' : 'Выключить звук (тонкая настройка — в «Управление»)'} aria-pressed={S.muted.value}
+          onClick={() => toggleMuted()}
+        ><Icon n={S.muted.value || S.volMaster.value === 0 ? 'mute' : 'sound'} /></button>
         <button class="square" title="Управление и настройки" aria-pressed={S.help.value} onClick={() => (S.help.value = !S.help.value)}><Icon n="menu" /></button>
       </div>
       <div class="lace" />
