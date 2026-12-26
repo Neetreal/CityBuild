@@ -95,7 +95,14 @@ export class Game implements Grid {
     const old = this.buildings.get(b.id);
     if (old && !old.done && b.done) this.finished.push(b);
     this.buildings.set(b.id, b);
-    if (!old) {
+    // Сетка занятости: новое здание штампуем, переехавшее — сначала освобождаем старое пятно
+    if (!old || old.x !== b.x || old.y !== b.y || old.r !== b.r) {
+      if (old) {
+        const [ow, oh] = footprint(old.k, old.r);
+        for (let y = old.y; y < old.y + oh; y++)
+          for (let x = old.x; x < old.x + ow; x++)
+            if (this.bat[idx(x, y)] === b.id) this.bat[idx(x, y)] = 0;
+      }
       const [w, h] = footprint(b.k, b.r);
       for (let y = b.y; y < b.y + h; y++) for (let x = b.x; x < b.x + w; x++) this.bat[idx(x, y)] = b.id;
     }
