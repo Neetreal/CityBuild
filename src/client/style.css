@@ -330,6 +330,13 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .moods dd small { grid-column: 1 / -1; line-height: 1.2; }
 .moods.tight { gap: 5px; }
 .moods.tight dd { grid-template-columns: 1fr; }
+.stats { display: grid; gap: 7px; }
+.stats > div { display: grid; grid-template-columns: 84px 1fr; align-items: center; }
+.stats dd { display: grid; grid-template-columns: 1fr 46px; column-gap: 9px; align-items: center; }
+.stats dd b { text-align: right; font-variant-numeric: tabular-nums; }
+.spark { width: 100%; height: 30px; display: block; }
+.spark polygon { fill: var(--gold); opacity: .16; }
+.spark polyline { fill: none; stroke: var(--gold); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 28px; }
 .facts > div { display: flex; justify-content: space-between; gap: 10px; }
 .facts dt { color: var(--dim); }

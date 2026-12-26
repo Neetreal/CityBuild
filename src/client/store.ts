@@ -4,6 +4,7 @@ import type { Kind } from '../shared/buildings';
 import type { ChatLine, CitizenDetail, Crop, LogEntry, PlayerView, TownView } from '../shared/protocol';
 import { PLAYER_COLORS } from '../shared/config';
 import type { Game } from './game';
+import { STAT_MAX, pushSample, sampleOf, statDue, type StatSample } from './stats';
 
 /** Настройки образца для «копировать здание»: сколько работников, приоритет, культура поля. */
 export interface CopySettings {
@@ -67,6 +68,37 @@ export const town = signal<TownView | null>(null);
 export const rev = signal(0);
 
 export const game: { now: Game | null } = { now: null };
+
+/** Замеры истории города — для графиков в ратуше. По городам, переживают перезагрузку страницы. */
+export const stats = signal<Record<number, StatSample[]>>({});
+let statsKey = '';
+
+/** Ключ истории: комната (или место игры, если код пуст) плюс номер города. */
+const statsId = (townId: number) => `${room.value || place.value}:${townId}`;
+
+/** Замер статистики, если прошло достаточно игрового времени. Вызывается из главного цикла. */
+export function sampleStats() {
+  const t = town.value;
+  if (!t || link.value !== 'playing') return;
+  const key = statsId(t.id);
+  if (key !== statsKey) {
+    statsKey = key;
+    let saved: StatSample[] = [];
+    try {
+      const raw = memory.get(`stats:${key}`);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed)) saved = parsed.filter((s) => s && typeof s.t === 'number').slice(-STAT_MAX);
+    } catch {
+      saved = [];
+    }
+    stats.value = { ...stats.value, [t.id]: saved };
+  }
+  const hist = stats.value[t.id] ?? [];
+  if (!statDue(hist, tick.value)) return;
+  const next = pushSample(hist, sampleOf(t, tick.value));
+  stats.value = { ...stats.value, [t.id]: next };
+  memory.set(`stats:${key}`, JSON.stringify(next));
+}
 
 export const tool = signal<Tool>({ k: 'look' });
 export const rot = signal(0);
