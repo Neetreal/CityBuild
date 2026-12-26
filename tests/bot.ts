@@ -63,7 +63,7 @@ export class Bot {
   think() {
     const { w, t } = this;
     if (!t.research) {
-      const next = ORDER.find((id) => canResearch(id, t.techs));
+      const next = ORDER.find((id) => canResearch(id, t.techs, this.w.buildings.get(this.t.hall)?.lvl ?? 1));
       if (next) run(w, t, { k: 'research', id: next }, 'Бот');
     }
     const hall = w.buildings.get(t.hall)!;

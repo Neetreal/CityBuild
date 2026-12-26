@@ -85,6 +85,7 @@ export interface TownView {
   income: number;
   sci: number;
   sciRate: number;
+  hallLvl: number;
   techs: TechId[];
   research: TechId | null;
   pop: number;

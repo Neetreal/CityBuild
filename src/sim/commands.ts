@@ -5,7 +5,7 @@ import { deal } from '../shared/market';
 import { claimCost, claimError, idx, inside, ownerAt, placementError, roadError } from '../shared/placement';
 import { MARK_BERRIES, MARK_STONE, MARK_TREES, type Command } from '../shared/protocol';
 import { RES, RESOURCES, RES_GEN, type Res } from '../shared/resources';
-import { ERAS, TECH, canResearch, eraOf } from '../shared/tech';
+import { ERAS, HALL_FOR_ERA, TECH, canResearch, eraOf } from '../shared/tech';
 import { isWater } from '../shared/worldgen';
 import { moveBuilding, razeBuilding, startBuilding } from './towns';
 import { avail, storageCap, tradeLeft, type Town, type World } from './world';
@@ -182,7 +182,11 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
     }
     case 'research': {
       if (!Object.hasOwn(TECH, cmd.id)) return 'Нет такой технологии';
-      if (!canResearch(cmd.id, t.techs)) return 'Технология пока недоступна';
+      const hallB = w.buildings.get(t.hall);
+      const hl = hallB?.lvl ?? 1;
+      const needHall = HALL_FOR_ERA[TECH[cmd.id].era];
+      if (hl < needHall) return `Сначала улучшите ратушу до ${needHall}-го уровня`;
+      if (!canResearch(cmd.id, t.techs, hl)) return 'Технология пока недоступна';
       t.research = cmd.id;
       return null;
     }

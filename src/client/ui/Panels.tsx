@@ -7,7 +7,7 @@ import { SPEEDS } from '../../shared/config';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
 import type { TownView } from '../../shared/protocol';
 import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
-import { BRANCHES, ERAS, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
+import { BRANCHES, ERAS, HALL_FOR_ERA, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
 import { plural } from '../../shared/text';
 import { command, leaveRoom } from '../net';
 import { playSfx, toggleMuted } from '../sound';
@@ -122,9 +122,12 @@ function Science({ t }: { t: TownView }) {
         {ERAS.map((e, i) => {
           const done = TECHS.filter((id) => TECH[id].era === i - 1 && t.techs.includes(id)).length;
           return (
-            <h3 class={i > era ? 'era-title far' : 'era-title'} key={e.name}>
+            <h3 class={i > era || t.hallLvl < HALL_FOR_ERA[i] ? 'era-title far' : 'era-title'} key={e.name}>
               {e.name}
-              {i > era && <small>Нужно ещё {e.need - done} {plural(e.need - done, 'открытие', 'открытия', 'открытий')} из эпохи «{ERAS[i - 1].name}»</small>}
+              {(i > era || t.hallLvl < HALL_FOR_ERA[i]) && <small>
+                {i > era && <>Нужно ещё {e.need - done} {plural(e.need - done, 'открытие', 'открытия', 'открытий')} из эпохи «{ERAS[i - 1].name}». </>}
+                {t.hallLvl < HALL_FOR_ERA[i] && <>Нужна ратуша {HALL_FOR_ERA[i]}-го уровня.</>}
+              </small>}
             </h3>
           );
         })}
@@ -147,15 +150,17 @@ function Tech({ id, t }: { id: TechId; t: TownView }) {
   const d = TECH[id];
   const done = t.techs.includes(id);
   const now = t.research === id;
-  const can = canResearch(id, t.techs);
+  const can = canResearch(id, t.techs, t.hallLvl);
   const lack = d.needs.filter((n) => !t.techs.includes(n));
+  const hallNeed = HALL_FOR_ERA[d.era];
+  const hallLow = t.hallLvl < hallNeed;
   return (
     <button class={`tech${done ? ' done' : now ? ' now' : can ? '' : ' shut'}`} disabled={done || now || !can} onClick={() => command({ k: 'research', id })}>
       <b>{d.name}</b>
       <span>{d.desc}</span>
       {done ? <small class="ok"><Icon n="check" size={16} />Изучено</small>
         : now ? <><Meter v={(t.sci / d.cost) * 100} /><small>{Math.min(t.sci, d.cost)} из {d.cost}</small></>
-          : <small>{lack.length > 0 && <><Icon n="lock" size={14} />{lack.map((n) => TECH[n].name).join(', ')} · </>}{d.cost} {plural(d.cost, 'очко', 'очка', 'очков')}</small>}
+          : <small>{(lack.length > 0 || hallLow) && <><Icon n="lock" size={14} />{[...lack.map((n) => TECH[n].name), ...(hallLow ? [`ратуша ${hallNeed}-го уровня`] : [])].join(', ')} · </>}{d.cost} {plural(d.cost, 'очко', 'очка', 'очков')}</small>}
     </button>
   );
 }

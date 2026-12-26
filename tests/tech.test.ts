@@ -32,9 +32,20 @@ describe('дерево технологий', () => {
   it('canResearch учитывает и эпоху, и предыдущие техи', () => {
     expect(canResearch('farming', [])).toBe(true);
     expect(eraOf(['farming'])).toBe(0);
-    // Три техи Тёмных веков открывают Средневековье
-    expect(canResearch('milling', ['farming', 'forestry', 'trade'])).toBe(true);
+    // Три техи Тёмных веков открывают Средневековье (ратуша уже 2-го уровня)
+    expect(canResearch('milling', ['farming', 'forestry', 'trade'], 2)).toBe(true);
     expect(canResearch('milling', ['farming'])).toBe(false);
     expect(canResearch('farming', ['farming'])).toBe(false);
+  });
+
+  it('технологии эпохи требуют улучшения ратуши до уровня эпохи', () => {
+    const medieval = ['farming', 'forestry', 'trade'] as const; // эпоха открыта по числу техов
+    expect(canResearch('milling', medieval, 1)).toBe(false);
+    expect(canResearch('milling', medieval, 2)).toBe(true);
+    const renaissance = [...medieval, 'milling', 'mining', 'brewing', 'gardens'] as const; // эпоха Расцвета открыта
+    expect(canResearch('rotation', renaissance, 2)).toBe(false);
+    expect(canResearch('rotation', renaissance, 3)).toBe(true);
+    // Технологии Тёмных веков доступны сразу
+    expect(canResearch('charcoal', [], 1)).toBe(true);
   });
 });
