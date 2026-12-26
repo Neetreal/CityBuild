@@ -51,6 +51,8 @@ export class View {
   private readonly sky = new THREE.HemisphereLight('#cfe3f2', '#8a8156', 1.5);
   private readonly smoke = new Smoke();
   private readonly weather = new Weather();
+  /** Пауза игры: осадки замедляются почти до остановки. */
+  weatherSlow = false;
   private readonly fog = new THREE.Fog('#b9d2dc', 120, 420);
 
   game!: Game;
@@ -285,7 +287,7 @@ export class View {
     this.water.u.uSunColor.value.copy(color);
     this.water.u.uLight.value = mix(1.05, 0.95, look.winter) * (1 - gloom * 0.2);
     this.water.u.uSky.value.copy(this.fog.color);
-    this.weather.update(new THREE.Vector3(this.rig.x, this.rig.y - 1, this.rig.z), this.rig.dist, w.snow, w.rain);
+    this.weather.update(new THREE.Vector3(this.rig.x, this.rig.y - 1, this.rig.z), this.rig.dist, w.snow, w.rain, dt, this.weatherSlow);
   }
 
   // --- Кадр ---

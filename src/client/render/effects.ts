@@ -71,13 +71,14 @@ export class Smoke {
 export class Weather {
   readonly mesh: THREE.InstancedMesh;
   private readonly u = {
-    uTime: U.uTime,
+    uTime: { value: 0 },
     uCenter: { value: new THREE.Vector3() },
     uSize: { value: 30 },
     uAmount: { value: 0 },
     uRain: { value: 0 },
   };
   static readonly COUNT = 2600;
+  private clock = 0;
 
   constructor() {
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -123,7 +124,10 @@ export class Weather {
     this.mesh.visible = false;
   }
 
-  update(target: THREE.Vector3, dist: number, snow: number, rain: number) {
+  update(target: THREE.Vector3, dist: number, snow: number, rain: number, dt = 0, slow = false) {
+    // На паузе осадки почти замирают: свои часы вместо общего времени сцены
+    this.clock += dt * (slow ? 0.05 : 1);
+    this.u.uTime.value = this.clock;
     const amount = Math.max(snow, rain);
     this.mesh.visible = amount > 0.02;
     this.u.uAmount.value = amount;
