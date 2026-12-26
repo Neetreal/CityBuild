@@ -147,7 +147,6 @@ export function TopBar() {
         ><Icon n={S.muted.value || S.volMaster.value === 0 ? 'mute' : 'sound'} /></button>
         <button class="square" title="Управление и настройки" aria-pressed={S.help.value} onClick={() => (S.help.value = !S.help.value)}><Icon n="menu" /></button>
       </div>
-      <div class="lace" />
     </header>
   );
 }

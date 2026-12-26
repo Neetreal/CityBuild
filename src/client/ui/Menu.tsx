@@ -142,7 +142,6 @@ export function Menu() {
     <main class="menu">
       <div class="menu-roof">
         <h1>CityBuild</h1>
-        <p>Стройте город вместе с друзьями</p>
       </div>
       <form
         class="menu-body"
