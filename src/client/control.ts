@@ -227,6 +227,12 @@ export class Control {
   // --- Клавиши ---
 
   private key(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyC') {
+      const el = e.target as HTMLElement;
+      const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
+      if (!typing && this.copySelected()) e.preventDefault();
+      return;
+    }
     if (!this.game || e.ctrlKey || e.metaKey) return;
     const el = e.target as HTMLElement;
     const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
@@ -267,6 +273,18 @@ export class Control {
         S.shelf.value = S.shelf.value ? null : 'town';
       }
     }
+  }
+
+  /** Ctrl+C по выбранному зданию: то же, что кнопка «Копировать». */
+  private copySelected(): boolean {
+    const sel = S.selected.value;
+    const town = S.town.value;
+    if (!sel || sel.k !== 'b' || !town) return false;
+    const b = this.game?.buildings.get(sel.id);
+    if (!b || b.k === 'townhall' || b.t !== town.id) return false;
+    S.setTool({ k: 'build', b: b.k, copy: { want: b.want, prio: b.prio, crop: b.crop ?? 'turnip' } });
+    playSfx('click');
+    return true;
   }
 
   private lastSpeed = 1;

@@ -95,6 +95,9 @@ function start() {
     view.setQuality(S.quality.value);
     S.memory.set('quality', S.quality.value);
   });
+  effect(() => {
+    view.weatherSlow = S.speed.value === 0;
+  });
 
   // --- Кадр ---
   let last = performance.now();
