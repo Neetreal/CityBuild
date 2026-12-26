@@ -76,6 +76,17 @@ export const help = signal(false);
 /** Основное управление пальцем: подсказки не должны говорить про мышь и клавиши. */
 export const finger = matchMedia('(pointer: coarse)').matches;
 export const quality = signal<'auto' | 'high' | 'low'>((memory.get('quality') as 'auto') || 'auto');
+// Громкости звука (0..1). По умолчанию НЕ максимум: общая 60%, музыка 50%, эффекты 70%.
+// Итог на канале — произведение общей и канальной.
+const volOf = (key: string, def: number) => {
+  const raw = memory.get(key);
+  const n = Number(raw);
+  return raw !== '' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : def;
+};
+export const volMaster = signal(volOf('volMaster', 0.6));
+export const volMusic = signal(volOf('volMusic', 0.5));
+export const volSfx = signal(volOf('volSfx', 0.7));
+export const muted = signal(memory.get('muted') === '1');
 
 export interface Line {
   id: number;

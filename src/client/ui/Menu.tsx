@@ -8,6 +8,7 @@ import type { RoomInfo } from '../../shared/protocol';
 import { PROV_S } from '../../shared/worldgen';
 import { plural } from '../../shared/text';
 import { command, createRoom, joinRoom } from '../net';
+import { playSfx, toggleMuted } from '../sound';
 import * as S from '../store';
 import type { Card, Seen } from '../way';
 import { Icon } from './icons';
@@ -270,6 +271,11 @@ export function Menu() {
             <button type="button" class="btn big" disabled={busy || code.value.length !== 5} onClick={() => go(() => joinRoom(code.value))}>Войти</button>
           </section>
         </div>
+        <p class="menu-sound">
+          <button type="button" class="btn thin" aria-pressed={S.muted.value} onClick={() => toggleMuted()}>
+            <Icon n={S.muted.value ? 'mute' : 'sound'} size={18} />{S.muted.value ? 'Звук выключен' : 'Звук включён'}
+          </button>
+        </p>
         {way.own && (
           <p class="menu-file">
             <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => void upload(e.currentTarget)} />
@@ -295,6 +301,7 @@ export function Naming() {
       class="naming"
       onSubmit={(e) => {
         e.preventDefault();
+        playSfx('found');
         command({ k: 'found', ...site, name: name.value.trim() || 'Новый город' });
       }}
     >

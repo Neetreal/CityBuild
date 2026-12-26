@@ -17,6 +17,7 @@ import { menuCenter, menuGame } from './menuTown';
 import { events } from './net';
 import { makeThumbs } from './render/thumbs';
 import { View } from './render/view';
+import { initSound, playSfx, soundState } from './sound';
 import * as S from './store';
 import { App } from './ui/App';
 import { scene } from './ui/Hud';
@@ -116,9 +117,10 @@ function start() {
     S.tick.value = Math.max(0, Math.floor(view.game.time));
   };
   requestAnimationFrame(loop);
+  initSound();
   render(<App />, app);
 
-  if (import.meta.env.DEV) Object.assign(window, { cb: { view, control, S, scene, doorTile } });
+  if (import.meta.env.DEV) Object.assign(window, { cb: { view, control, S, scene, doorTile, sound: { state: soundState, play: playSfx } } });
 }
 
 try {

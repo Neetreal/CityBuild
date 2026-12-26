@@ -10,6 +10,7 @@ import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
 import { BRANCHES, ERAS, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
 import { plural } from '../../shared/text';
 import { command, leaveRoom } from '../net';
+import { playSfx, toggleMuted } from '../sound';
 import * as S from '../store';
 import { Icon, ResPic, type IconName } from './icons';
 
@@ -214,8 +215,8 @@ function Trade({ t }: { t: TownView }) {
                 <td title={`Продажа ${num(sellPrice(r, mult))}, покупка ${num(buyPrice(r, mult))}`}>
                   {num(RESOURCES[r].price * mult)}<i class={mult > 1.08 ? 'trend up' : mult < 0.92 ? 'trend down' : 'trend'} />
                 </td>
-                <td><button class="btn thin" disabled={cap || t.res[r] < n} onClick={() => command({ k: 'trade', r, n: -n })}>+{sell}<ResPic r="gold" size={18} /></button></td>
-                <td><button class="btn thin" disabled={cap || t.gold < buy || t.res[r] + n > t.cap} onClick={() => command({ k: 'trade', r, n })}>−{buy}<ResPic r="gold" size={18} /></button></td>
+                <td><button class="btn thin" disabled={cap || t.res[r] < n} onClick={() => { playSfx('coin'); command({ k: 'trade', r, n: -n }); }}>+{sell}<ResPic r="gold" size={18} /></button></td>
+                <td><button class="btn thin" disabled={cap || t.gold < buy || t.res[r] + n > t.cap} onClick={() => { playSfx('coin'); command({ k: 'trade', r, n }); }}>−{buy}<ResPic r="gold" size={18} /></button></td>
               </tr>
             );
           })}
@@ -334,6 +335,26 @@ const KEYS: [string, string][] = [
   ['Enter', 'написать друзьям'],
 ];
 
+/** Одна строка громкости: подпись, ползунок 0–100 и проценты. Общая дополнительно снимает mute. */
+function Volume({ label, sig, master, test }: { label: string; sig: { value: number }; master?: boolean; test?: () => void }) {
+  const pct = Math.round(sig.value * 100);
+  return (
+    <div class="vol-row">
+      <span>{label}</span>
+      <input
+        type="range" min="0" max="100" step="1" value={pct} style={`--fill:${pct}%`}
+        aria-label={label}
+        onInput={(e) => {
+          sig.value = Number(e.currentTarget.value) / 100;
+          if (master) S.muted.value = false;
+        }}
+        onChange={() => test?.()}
+      />
+      <b>{pct}%</b>
+    </div>
+  );
+}
+
 export function Help() {
   if (!S.help.value) return null;
   const q = S.quality.value;
@@ -348,6 +369,18 @@ export function Help() {
           <button class="chip" aria-pressed={q === id} onClick={() => (S.quality.value = id)}>{name}</button>
         ))}
       </div>
+      <h3>Звук</h3>
+      <div class="vols">
+        <Volume label="Общая громкость" sig={S.volMaster} master />
+        <Volume label="Музыка" sig={S.volMusic} />
+        <Volume label="Звуки" sig={S.volSfx} test={() => playSfx('click')} />
+      </div>
+      <div class="row">
+        <button class="btn thin" aria-pressed={S.muted.value} onClick={() => toggleMuted()}>
+          <Icon n={S.muted.value ? 'mute' : 'sound'} size={18} />{S.muted.value ? 'Включить звук' : 'Выключить звук'}
+        </button>
+      </div>
+      <p class="dim">Пока вкладка не видна, звук сам приглушается почти до тишины.</p>
       <h3>Комната {S.room.value}</h3>
       {S.place.value === 'server' && <p>Город сохраняется сам. Вернуться можно по той же ссылке или коду.</p>}
       {S.place.value === 'here' && <p>Город сам сохраняется в этом браузере. Если удалить данные сайта, он пропадёт, поэтому иногда скачивайте копию.</p>}

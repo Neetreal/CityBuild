@@ -330,6 +330,17 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .facts > div { display: flex; justify-content: space-between; gap: 10px; }
 .facts dt { color: var(--dim); }
 .facts dd { font-weight: 700; }
+/* Громкости: ползунки с золотой дорожкой */
+.vols { display: grid; gap: 7px; }
+.vol-row { display: grid; grid-template-columns: 132px 1fr 46px; gap: 10px; align-items: center; }
+.vol-row > span { font-size: 15.5px; color: var(--dim); }
+.vol-row b { font-variant-numeric: tabular-nums; text-align: right; }
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; padding: 0; background: transparent; border: 0; cursor: pointer; }
+input[type='range']::-webkit-slider-runnable-track { height: 7px; border-radius: 4px; background: linear-gradient(90deg, var(--gold) var(--fill, 50%), var(--well)); border: 1px solid var(--line); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 19px; height: 19px; margin-top: -7px; border-radius: 50%; background: var(--gold); border: 2px solid #2a1709; box-shadow: 0 1px 4px #00000088; }
+input[type='range']::-moz-range-track { height: 7px; border-radius: 4px; background: var(--well); border: 1px solid var(--line); }
+input[type='range']::-moz-range-progress { height: 7px; border-radius: 4px; background: var(--gold); }
+input[type='range']::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: var(--gold); border: 2px solid #2a1709; }
 .help-cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px 36px; }
 .help-cols > div { display: grid; gap: 12px; align-content: start; }
 .keys { display: grid; gap: 4px; }
@@ -390,6 +401,7 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .menu-invite .drop { justify-self: center; padding: 0; background: none; color: var(--dim); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
 .menu-invite .drop:hover:not(:disabled) { color: var(--text); }
 .menu-invite .drop.armed { padding: 7px 12px; border-radius: 7px; background: var(--red); color: #fff; text-decoration: none; }
+.menu-sound { margin-top: 4px; }
 .menu-file button, .menu-report button { color: var(--dim); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .menu-file button:hover:not(:disabled), .menu-report button:hover { color: var(--text); }
 .code { text-transform: uppercase; letter-spacing: .16em; font-weight: 700; }

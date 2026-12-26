@@ -10,6 +10,7 @@ import type { Game } from './game';
 import { command, cursors, send } from './net';
 import { Plan } from './render/ground';
 import type { View } from './render/view';
+import { playSfx } from './sound';
 import * as S from './store';
 
 const DRAG = 5;
@@ -332,9 +333,10 @@ export class Control {
       const at = this.anchor(kind, px, py);
       if (!at) return;
       const err = this.placement(g, kind, at.x, at.y);
-      if (err) return S.toast(err);
+      if (err) { playSfx('error'); return S.toast(err); }
       if (t.k === 'found') S.site.value = { ...at, r: S.rot.value };
       else {
+        playSfx('build');
         command({ k: 'build', b: t.b, x: at.x, y: at.y, r: S.rot.value });
         // Дома ставят по несколько, остальное обычно по одному
         if (!more && t.b !== 'house' && t.b !== 'field') S.setTool({ k: 'look' });
