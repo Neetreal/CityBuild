@@ -375,10 +375,11 @@ input[type='range']::-moz-range-thumb { width: 15px; height: 15px; border-radius
 .unsaved ~ .toasts, .toasts:has(~ .unsaved) { top: 152px; }
 
 #labels > * { position: absolute; left: 0; top: 0; will-change: transform; }
-.mark { width: 34px; height: 34px; margin: -44px 0 0 -17px; display: grid; place-items: center; border-radius: 50% 50% 50% 4px; rotate: -45deg; transform-origin: 17px 44px; background: #22140ed9; box-shadow: 0 0 0 2px var(--red-hi); }
-.mark img { width: 25px; height: 25px; rotate: 45deg; }
-.mark.stop::after, .mark.who::after { rotate: 45deg; font: 700 20px/1 Philosopher, serif; color: var(--gold); content: '!'; }
-.mark.who::after { content: 'Zz'; font-size: 14px; }
+.mark { width: 34px; height: 34px; margin: -44px 0 0 -17px; }
+.mark .pin { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50% 50% 50% 4px; rotate: -45deg; transform-origin: 17px 44px; background: #22140ed9; box-shadow: 0 0 0 2px var(--red-hi); }
+.mark .pin img { width: 25px; height: 25px; rotate: 45deg; }
+.mark.stop .pin::after, .mark.who .pin::after { rotate: 45deg; font: 700 20px/1 Philosopher, serif; color: var(--gold); content: '!'; }
+.mark.who .pin::after { content: 'Zz'; font-size: 14px; }
 .nametag { translate: -50% -100%; padding: 2px 9px; border-radius: 5px; background: #22140edd; font-weight: 700; font-size: 16px; white-space: nowrap; }
 .halllvl { translate: -50% -100%; padding: 1px 8px; border-radius: 5px; background: #22140ed9; box-shadow: 0 0 0 2px var(--gold); color: var(--gold); font-weight: 700; font-size: 15px; white-space: nowrap; }
 .cursor { width: 0; height: 0; }

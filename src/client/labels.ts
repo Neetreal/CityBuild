@@ -96,7 +96,12 @@ export class Labels {
           const p = view.project(b.x + w / 2, y, b.y + h / 2);
           if (p) this.marks.put(`b${b.id}`, p[0], p[1], t.cls + t.pic.length, (el) => {
             el.className = `mark ${t.cls}`;
-            if (t.pic) el.append(img(t.pic));
+            // Повёрнутая «булавка» — отдельный внутренний слой: rotate на самом .mark
+            // вращал бы уже сдвинутый transform вокруг угла экрана, и значки улетали
+            const pin = document.createElement('div');
+            pin.className = 'pin';
+            if (t.pic) pin.append(img(t.pic));
+            el.append(pin);
           });
         }
       }
