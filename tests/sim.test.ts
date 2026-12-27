@@ -117,6 +117,26 @@ describe('стройка', () => {
     expect(t.res.coal).toBeGreaterThan(before);
     checkInvariants(w);
   });
+
+  it('столярная мастерская: без лесничества нельзя, а дерево с камнем вместе дают инструменты', () => {
+    const w = new World('столяр');
+    const t = settle(w);
+    const [x, y] = spotFor(w, t, 'carpenter');
+    expect(run(w, t, { k: 'build', b: 'carpenter', x, y, r: 0 }, 'тест')).toMatch(/лесничество/i);
+    // Рецепт — единый: рукоять и основа делаются вместе, по отдельности инструментов нет
+    expect(BUILDINGS.carpenter.recipe?.in).toEqual({ wood: 6, stone: 3 });
+    expect(BUILDINGS.carpenter.recipe?.out).toEqual({ tools: 3 });
+    t.techs.push('forestry');
+    expect(run(w, t, { k: 'build', b: 'carpenter', x, y, r: 0 }, 'тест')).toBeNull();
+    const b = [...w.buildings.values()].find((q) => q.kind === 'carpenter')!;
+    for (let k = 0; k < 1500 && !b.done; k++) step(w);
+    expect(b.done).toBe(true);
+    t.res.wood = 200;
+    t.res.stone = 100;
+    for (let k = 0; k < 6000 && !b.made.tools; k++) step(w);
+    expect(b.made.tools).toBeGreaterThan(0);
+    checkInvariants(w);
+  });
 });
 
 describe('город живёт', () => {

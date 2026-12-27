@@ -44,6 +44,7 @@ export const KINDS = [
   'brewery',
   'smelter',
   'smithy',
+  'carpenter',
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -208,6 +209,11 @@ export const BUILDINGS: Record<Kind, BuildingDef> = {
     name: 'Кузница', desc: 'Куёт инструменты. Они нужны всем работникам.',
     cat: 'craft', w: 3, h: 2, cost: { wood: 36, stone: 36 }, work: 380, jobs: 2, tech: 'metallurgy',
     recipe: { in: { iron: 3, coal: 1 }, out: { tools: 4 }, ticks: 200 }, prio: 1,
+  },
+  carpenter: {
+    name: 'Столярная мастерская', desc: 'Делает простые инструменты: рукоять из дерева, основа из камня. Проще кузницы, но и хуже.',
+    cat: 'craft', w: 3, h: 2, cost: { wood: 28, stone: 14 }, work: 280, jobs: 2, tech: 'forestry',
+    recipe: { in: { wood: 6, stone: 3 }, out: { tools: 3 }, ticks: 240 }, prio: 1,
   },
 };
 
