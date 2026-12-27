@@ -407,7 +407,7 @@ export class Ground {
         .replace('#include <common>', `#include <common>
 varying vec3 vWPos;
 varying vec3 vWN;
-uniform float uTime, uSnow, uAutumn, uSpring, uCloud, uLand, uHoverProv, uFert, uSelectOn;
+uniform float uTime, uSnow, uFrost, uAutumn, uSpring, uCloud, uLand, uHoverProv, uFert, uSelectOn;
 uniform sampler2D uKind, uPaint, uOwn, uProv, uPlan;
 uniform vec3 uTownColor;
 uniform vec4 uCircle, uSelect;
@@ -466,6 +466,10 @@ cover = max(cover, smoothstep(3.1, 4.0, H + (mid - 0.5) * 1.6));
 cover *= smoothstep(0.55, 0.8, vWN.y + (mid - 0.5) * 0.2) * smoothstep(-0.25, -0.19, H);
 vec3 snowCol = mix(vec3(0.80, 0.86, 0.94), vec3(0.93, 0.96, 1.0), mid);
 diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, cover * (1.0 - 0.62 * road) * (1.0 - 0.3 * yard));
+// Иней: при лёгком морозе без снега земля серебрится пятнами и на дорожках
+float frost = uFrost * smoothstep(0.08, 0.5, 0.62 - fbm2(P * 0.55) * 0.85 - (hash21(P * 3.1) - 0.5) * 0.12) * smoothstep(0.6, 0.92, vWN.y) * smoothstep(-0.2, -0.04, H);
+vec3 frostCol = mix(vec3(0.78, 0.85, 0.94), vec3(0.92, 0.95, 0.99), fine);
+diffuseColor.rgb = mix(diffuseColor.rgb, frostCol, frost * (1.0 - cover) * (1.0 - 0.55 * road));
 diffuseColor.rgb *= 1.0 - 0.5 * pt.b;`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {

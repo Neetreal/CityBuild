@@ -5,6 +5,8 @@ export const U = {
   uTime: { value: 0 },
   /** Снежный покров, 0..1. */
   uSnow: { value: 0 },
+  /** Иней: белый налёт при лёгком морозе, когда снега ещё нет, 0..1. */
+  uFrost: { value: 0 },
   /** Осенняя окраска листвы. */
   uAutumn: { value: 0 },
   /** Насколько облетели листья. */
@@ -135,7 +137,7 @@ vTint = mix(vec3(-1.0), fallCol * (0.75 + 0.5 * fract(aInst.x * 31.7)), 1.0);
 vFx.x = smoothstep(aInst.x * 0.55, aInst.x * 0.55 + 0.45, uAutumn);` : ''}`}`);
 
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uTime, uSnow, uGlow, uCloud, uSpring;
+uniform float uTime, uSnow, uFrost, uGlow, uCloud, uSpring;
 ${look === 'leaf' && !depth ? 'uniform float uBareF;' : ''}
 ${depth ? '' : 'varying vec3 vFx;\nvarying vec3 vWN;\nvarying vec3 vWPos;\nvarying vec3 vTint;'}
 ${look === 'building' ? 'varying vec3 vInst;\nvarying float vLocalY;' : ''}
@@ -157,7 +159,7 @@ if (vFx.y > 0.5) {
   // Кусты зимой — тёмные прутья
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.09, 0.06) + diffuseColor.rgb * 0.1, uBareF * 0.85);
 }` : ''}
-float snowMask = clamp(uSnow * 1.6 - 0.6, 0.0, 1.0) * smoothstep(${look === 'leaf' ? '0.52, 0.72' : '0.25, 0.62'}, vWN.y + (vnoise(vWPos.xz * ${look === 'leaf' ? '9.0 + vWPos.y * 4.0' : '5.0'}) - 0.5) * ${look === 'leaf' ? '0.75' : '0.35'});
+float snowMask = clamp(uSnow * 1.6 - 0.6 + uFrost * 0.55, 0.0, 1.0) * smoothstep(${look === 'leaf' ? '0.52, 0.72' : '0.25, 0.62'}, vWN.y + (vnoise(vWPos.xz * ${look === 'leaf' ? '9.0 + vWPos.y * 4.0' : '5.0'}) - 0.5) * ${look === 'leaf' ? '0.75' : '0.35'});
 ${look === 'person' ? 'snowMask = 0.0;' : ''}
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.97), snowMask * 0.95);`)
       .replace('#include <opaque_fragment>', `

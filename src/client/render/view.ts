@@ -4,7 +4,7 @@ import { COLD_AT, SIZE, TICKS_PER_YEAR, WATER_Y, temperature } from '../../share
 import { footprint, type Kind } from '../../shared/buildings';
 import type { BuildingView } from '../../shared/protocol';
 import type { Game, Person } from '../game';
-import { Bursts, Smoke, Weather } from './effects';
+import { Bursts, Leaves, Smoke, Weather } from './effects';
 import { Ground } from './ground';
 import { rand } from './instances';
 import { U } from './materials';
@@ -35,10 +35,16 @@ export function seasonLook(p: number) {
     autumn: late || p > 0.4 ? step(0.49, 0.6, p) * (1 - step(0.95, 1, p)) : 0,
     bare: late ? step(0.665, 0.765, p) * (1 - 0.7 * step(0.955, 1, p)) : 0.3 * (1 - step(0, 0.06, p)),
     spring: late ? step(0.95, 1, p) * 0.75 : mix(0.75, 1, step(0, 0.06, p)) * (1 - step(0.2, 0.33, p)),
+    summer: step(0.24, 0.34, p) * (1 - step(0.44, 0.52, p)),
     winter: late ? step(0.72, 0.82, p) * (1 - 0.75 * step(0.93, 1, p)) : 0.25 * (1 - step(0, 0.06, p)),
     fall: step(0.5, 0.62, p) * (1 - step(0.74, 0.82, p)),
   };
 }
+
+/** Иней: белый налёт при лёгком морозе, когда снежный покров ещё тонок или уже сошёл. */
+export const frostOf = (temp: number, snow: number) => Math.min(1, Math.max(0, (3 - temp) / 6)) * (1 - snow * 0.85);
+
+const FLASH_COLOR = new THREE.Color('#dfe9ff');
 
 type Quality = 'auto' | 'high' | 'low';
 
@@ -51,8 +57,19 @@ export class View {
   private readonly sky = new THREE.HemisphereLight('#cfe3f2', '#8a8156', 1.5);
   private readonly smoke = new Smoke();
   private readonly weather = new Weather();
+  private readonly leaves = new Leaves();
   /** Пауза игры: осадки замедляются почти до остановки. */
   weatherSlow = false;
+  /** Текущий иней (0..1) — для интерфейса и проверок. */
+  frostNow = 0;
+  /** Яркость ближайшей молнии прямо сейчас (0..~1.3). */
+  flashNow = 0;
+  /** Сколько молний ударило с начала сессии. */
+  thunderCount = 0;
+  /** Вызывается при ударе молнии: аргумент — доля расстояния (0 — рядом, 1 — далеко). */
+  onFlash?: (far: number) => void;
+  private flashAt = 0.6;
+  private flashEcho = 0;
   private readonly fog = new THREE.Fog('#b9d2dc', 120, 420);
 
   game!: Game;
@@ -93,7 +110,7 @@ export class View {
     this.sun.shadow.normalBias = 0.025;
     this.scene.fog = this.fog;
     this.scene.background = this.fog.color;
-    this.scene.add(this.sun, this.sun.target, this.sky, this.smoke.mesh, this.weather.mesh, this.bursts.group);
+    this.scene.add(this.sun, this.sun.target, this.sky, this.smoke.mesh, this.weather.mesh, this.leaves.mesh, this.bursts.group);
     this.setQuality('auto');
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -229,7 +246,7 @@ export class View {
     const f = (tick / 420) % 1;
     const on = (s: number) => (rand(s, 91) < 0.34 ? 1 : 0);
     const v = mix(on(slot), on(slot + 1), step(0.8, 1, f));
-    return { snow: look.snow > 0.5 ? 0.35 + 0.65 * v : 0, rain: look.snow < 0.2 ? v * Math.max(look.fall, look.spring * 0.8) : 0, gloom: v };
+    return { snow: look.snow > 0.5 ? 0.35 + 0.65 * v : 0, rain: look.snow < 0.2 ? v * Math.max(look.fall, look.spring * 0.8, look.summer * 0.55) : 0, gloom: v };
   }
 
   private light(dt: number) {
@@ -245,6 +262,9 @@ export class View {
     U.uGlow.value = mix(0.12, 1.15, look.winter) + look.fall * 0.35;
     const gloom = Math.max(w.rain, w.snow > 0.5 ? w.snow * 0.6 : 0);
     U.uCloud.value = mix(0.2, 0.05, gloom);
+    const temp = temperature(tick);
+    this.frostNow = frostOf(temp, look.snow);
+    U.uFrost.value = this.frostNow;
 
     const tint = (a: string, b: string, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t);
     const color = tint('#fff0d2', '#ffe0b8', look.fall).lerp(new THREE.Color('#e9f0ff'), look.winter * 0.75);
@@ -258,6 +278,31 @@ export class View {
     this.fog.near = this.rig.dist * 1.6 + 40;
     this.fog.far = this.rig.dist * 3.4 + 300;
     this.renderer.toneMappingExposure = mix(1.02, 0.94, look.winter);
+
+    // Гроза: в тёплый дождь бьют молнии — вспышка света, иногда двойная с эхом
+    if (w.rain > 0.35 && temp > 7) {
+      this.flashAt -= dt;
+      if (this.flashAt <= 0) {
+        this.flashNow = 0.55 + Math.random() * 0.75;
+        this.flashEcho = Math.random() < 0.45 ? 0.14 + Math.random() * 0.3 : 0;
+        this.flashAt = 2 + (Math.random() * 7) / Math.max(0.4, w.rain);
+        this.thunderCount++;
+        this.onFlash?.(Math.random());
+      }
+    } else {
+      this.flashAt = Math.min(this.flashAt, 0.5);
+    }
+    if (this.flashEcho > 0) {
+      this.flashEcho -= dt;
+      if (this.flashEcho <= 0) this.flashNow = Math.max(this.flashNow, 0.4 + Math.random() * 0.5);
+    }
+    this.flashNow = Math.max(0, this.flashNow - dt * 3.2 * (0.4 + this.flashNow));
+    if (this.flashNow > 0.01) {
+      this.sun.intensity += this.flashNow * 2.4;
+      this.sky.intensity += this.flashNow * 1.6;
+      this.fog.color.lerp(FLASH_COLOR, this.flashNow * 0.55);
+      this.renderer.toneMappingExposure += this.flashNow * 0.3;
+    }
 
     // Солнце: летом выше, зимой ниже. Тень следует за камерой по сетке текселей
     const el = mix(52, 33, look.winter) * DEG;
@@ -287,7 +332,9 @@ export class View {
     this.water.u.uSunColor.value.copy(color);
     this.water.u.uLight.value = mix(1.05, 0.95, look.winter) * (1 - gloom * 0.2);
     this.water.u.uSky.value.copy(this.fog.color);
-    this.weather.update(new THREE.Vector3(this.rig.x, this.rig.y - 1, this.rig.z), this.rig.dist, w.snow, w.rain, dt, this.weatherSlow);
+    const center = new THREE.Vector3(this.rig.x, this.rig.y - 1, this.rig.z);
+    this.weather.update(center, this.rig.dist, w.snow, w.rain, dt, this.weatherSlow);
+    this.leaves.update(center, this.rig.dist, look.fall, dt, this.weatherSlow);
   }
 
   // --- Кадр ---
