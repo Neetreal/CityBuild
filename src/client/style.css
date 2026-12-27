@@ -163,6 +163,9 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .stepper { display: flex; align-items: center; background: var(--well); border-radius: 7px; }
 .stepper b { min-width: 24px; text-align: center; font-size: 19px; }
 .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.rename-row { display: flex; gap: 8px; }
+.rename-row input { flex: 1; min-width: 0; }
+.rename-row .btn { flex: none; }
 
 /* --- Основание города --- */
 

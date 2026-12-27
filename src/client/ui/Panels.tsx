@@ -393,6 +393,34 @@ function problemsOf(t: TownView): Problem[] {
   return out;
 }
 
+/** Переименование города — в окне ратуши, над списком проблем. */
+function RenameRow({ name }: { name: string }) {
+  const draft = useSignal(name);
+  useEffect(() => {
+    draft.value = name;
+  }, [name]);
+  const trimmed = draft.value.trim();
+  const dead = !trimmed || trimmed === name;
+  return (
+    <form
+      class="rename-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!dead) command({ k: 'rename', name: trimmed });
+      }}
+    >
+      <input
+        value={draft.value}
+        maxLength={24}
+        placeholder="Название города"
+        aria-label="Название города"
+        onInput={(e) => (draft.value = e.currentTarget.value)}
+      />
+      <button class="btn thin" type="submit" disabled={dead}>Переименовать</button>
+    </form>
+  );
+}
+
 function TownSheet({ t }: { t: TownView }) {
   const kids = t.pop - t.adults;
   const problems = problemsOf(t);
@@ -411,6 +439,7 @@ function TownSheet({ t }: { t: TownView }) {
         : 'С новым сезоном придут переселенцы (кроме зимы).';
   return (
     <Window title={t.name} icon="town" onClose={close}>
+      <RenameRow name={t.name} />
       <h3>Проблемы{problems.length ? ` · ${problems.length}` : ''}</h3>
       {problems.length ? (
         <ul class="problems">

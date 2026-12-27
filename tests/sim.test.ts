@@ -351,3 +351,18 @@ describe('копирование и перемещение зданий', () => 
     expect(g.want).toBe(BUILDINGS.gatherer.jobs);
   });
 });
+
+describe('переименование города', () => {
+  it('команда rename меняет имя; пустое и длинное запрещены', () => {
+    const w = new World('имена');
+    const t = settle(w);
+    expect(run(w, t, { k: 'rename', name: '  Новый Яр ' }, 'тест')).toBeNull();
+    expect(t.name).toBe('Новый Яр');
+    expect(run(w, t, { k: 'rename', name: '   ' }, 'тест')).toContain('пустым');
+    expect(t.name).toBe('Новый Яр');
+    expect(run(w, t, { k: 'rename', name: 'а'.repeat(25) }, 'тест')).toContain('24');
+    expect(t.name).toBe('Новый Яр');
+    // То же имя — без ошибки и без дублей в ленте
+    expect(run(w, t, { k: 'rename', name: 'Новый Яр' }, 'тест')).toBeNull();
+  });
+});
