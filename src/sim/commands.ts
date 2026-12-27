@@ -210,6 +210,15 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       t.minFree = Math.max(0, Math.min(30, cmd.n));
       return null;
     }
+    case 'rename': {
+      const name = typeof cmd.name === 'string' ? cmd.name.trim() : '';
+      if (!name) return 'Название не может быть пустым';
+      if (name.length > 24) return 'Слишком длинное название (до 24 символов)';
+      if (name === t.name) return null;
+      t.name = name;
+      w.log(t, 'good', `Город переименован: теперь он — ${name}`);
+      return null;
+    }
     case 'found':
       return 'Город уже основан';
   }

@@ -154,7 +154,8 @@ export type Command =
   | { k: 'crop'; id: number; c: Crop }
   | { k: 'research'; id: TechId }
   | { k: 'trade'; r: Res; n: number }
-  | { k: 'minfree'; n: number };
+  | { k: 'minfree'; n: number }
+  | { k: 'rename'; name: string };
 
 /** Биты для команды mark. */
 export const MARK_TREES = 1;
