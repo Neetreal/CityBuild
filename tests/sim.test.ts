@@ -137,6 +137,42 @@ describe('стройка', () => {
     expect(b.made.tools).toBeGreaterThan(0);
     checkInvariants(w);
   });
+
+  it('птичник: без земледелия нельзя, а репа в нём даёт мясо', () => {
+    const w = new World('птичник');
+    const t = settle(w);
+    const [x, y] = spotFor(w, t, 'coop');
+    expect(run(w, t, { k: 'build', b: 'coop', x, y, r: 0 }, 'тест')).toMatch(/земледелие/i);
+    expect(BUILDINGS.coop.recipe?.in).toEqual({ turnip: 3 });
+    expect(BUILDINGS.coop.recipe?.out).toEqual({ meat: 2 });
+    t.techs.push('farming');
+    expect(run(w, t, { k: 'build', b: 'coop', x, y, r: 0 }, 'тест')).toBeNull();
+    const b = [...w.buildings.values()].find((q) => q.kind === 'coop')!;
+    for (let k = 0; k < 1500 && !b.done; k++) step(w);
+    expect(b.done).toBe(true);
+    t.res.turnip = 100;
+    for (let k = 0; k < 6000 && !b.made.meat; k++) step(w);
+    expect(b.made.meat).toBeGreaterThan(0);
+    checkInvariants(w);
+  });
+
+  it('загон скота: без севооборота нельзя, а репа в нём даёт мясо', () => {
+    const w = new World('загон');
+    const t = settle(w);
+    const [x, y] = spotFor(w, t, 'cattle');
+    expect(run(w, t, { k: 'build', b: 'cattle', x, y, r: 0 }, 'тест')).toMatch(/севооборот/i);
+    expect(BUILDINGS.cattle.recipe?.in).toEqual({ turnip: 8 });
+    expect(BUILDINGS.cattle.recipe?.out).toEqual({ meat: 5 });
+    t.techs.push('rotation');
+    expect(run(w, t, { k: 'build', b: 'cattle', x, y, r: 0 }, 'тест')).toBeNull();
+    const b = [...w.buildings.values()].find((q) => q.kind === 'cattle')!;
+    for (let k = 0; k < 2000 && !b.done; k++) step(w);
+    expect(b.done).toBe(true);
+    t.res.turnip = 200;
+    for (let k = 0; k < 8000 && !b.made.meat; k++) step(w);
+    expect(b.made.meat).toBeGreaterThan(0);
+    checkInvariants(w);
+  });
 });
 
 describe('город живёт', () => {

@@ -720,6 +720,76 @@ const bakery: Make = (k) => {
   return { smoke: [chimney(k, 0.92, -0.34, 0.5, 1.42, C.clay, 0.1)] };
 };
 
+const chicken = (k: Kit, x: number, z: number, ry: number, color: string) =>
+  k.at(x, 0, z, () => {
+    k.blob(0.1, 0.085, 0.12, 0, 0.1, 0, color, { rough: 0.3 });
+    k.blob(0.055, 0.055, 0.055, 0, 0.19, 0.09, color, { rough: 0.3 });
+    k.cone(0.02, 0.004, 0.05, 6, 0, 0.185, 0.16, '#e08a3e', { rx: PI / 2 });
+    k.blob(0.03, 0.035, 0.03, 0, 0.255, 0.08, '#c2433a', { detail: -1 });
+    k.cone(0.07, 0.02, 0.12, 7, 0, 0.15, -0.11, color, { rx: -0.7 });
+  }, ry, 1.35);
+
+const coop: Make = (k) => {
+  // Курятник на сваях: трап к лазу, дворик с оградкой и кормушкой
+  k.at(-0.35, 0, -0.35, () => {
+    for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(0.08, 0.4, 0.08, x * 0.34, 0.02, z * 0.3, C.logDark);
+    k.box(0.85, 0.42, 0.72, 0, 0.42, 0, C.plank, { vary: 0.08 });
+    roof(k, { w: 0.95, d: 0.82, h: 0.34, y: 0.84, style: 'plank', over: 0.1, color: C.tes });
+    k.box(0.3, 0.3, 0.04, 0.15, 0.36, 0.37, C.plankDark);
+    k.box(0.34, 0.04, 0.7, 0.15, 0.18, 0.66, C.plank, { rx: 0.55 });
+  });
+  fence(k, -0.95, 0.4, -0.05, 0.4, { h: 0.16, color: C.logDark });
+  fence(k, 0.35, 0.4, 0.95, 0.4, { h: 0.16, color: C.logDark });
+  fence(k, -0.95, 0.4, -0.95, 0.98, { h: 0.16, color: C.logDark });
+  fence(k, 0.95, 0.4, 0.95, 0.98, { h: 0.16, color: C.logDark });
+  k.at(0.3, 0, 0.72, () => {
+    k.box(0.55, 0.12, 0.22, 0, 0.06, 0, C.plankDark);
+    for (let i = 0; i < 3; i++) k.blob(0.07, 0.06, 0.07, -0.16 + i * 0.16, 0.2, 0, '#e08a3e', { detail: -1, rough: 0.3 });
+  });
+  chicken(k, 0.02, 0.6, 0.6, '#f2ede2');
+  chicken(k, 0.62, 0.85, -1.9, '#b07a4a');
+  chicken(k, -0.55, 0.8, 2.4, '#cbb9a0');
+  stones(k, 0.15, 0.75, 6, 0.4, C.thatch, 0.03);
+};
+
+const cow = (k: Kit, x: number, z: number, ry: number, body: string, patch?: string) =>
+  k.at(x, 0, z, () => {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.09, 0.34, 0.09, sx * 0.2, 0, sz * 0.3, '#5d4a38');
+    k.blob(0.34, 0.3, 0.62, 0, 0.52, 0, body, { rough: 0.12 });
+    if (patch) k.blob(0.2, 0.16, 0.3, 0.24, 0.58, -0.08, patch, { rough: 0.35 });
+    k.at(0, 0.62, 0.62, () => {
+      k.box(0.3, 0.3, 0.34, 0, -0.05, 0, body, { vary: 0.06 });
+      k.box(0.24, 0.18, 0.14, 0, -0.14, 0.2, '#caa08e');
+      for (const s of [-1, 1]) {
+        k.cone(0.035, 0.008, 0.16, 6, s * 0.14, 0.12, 0.02, '#e3d7bd', { rz: -s * 0.7 });
+        k.box(0.12, 0.05, 0.07, s * 0.21, 0.02, 0.02, body);
+        k.box(0.06, 0.05, 0.03, s * 0.08, 0.03, 0.18, '#2c2320', { vary: 0 });
+      }
+    });
+    k.box(0.05, 0.42, 0.05, 0.16, 0.3, -0.58, body, { rx: 0.3 });
+    k.blob(0.06, 0.09, 0.06, 0.22, 0.24, -0.66, '#4a3826', { rough: 0.4 });
+  }, ry);
+
+const cattle: Make = (k) => {
+  // Выгул: грязная подстилка, две коровы, кормушка с репой, стог сена и бочка
+  k.box(2.3, 0.05, 2.3, 0, 0, 0, C.soil, { vary: 0.15 });
+  const F = 1.18;
+  fence(k, -F, -F, F, -F, { h: 0.4, color: C.logDark });
+  fence(k, -F, -F, -F, F, { h: 0.4, color: C.logDark });
+  fence(k, F, -F, F, F, { h: 0.4, color: C.logDark });
+  fence(k, -F, F, -0.3, F, { h: 0.4, color: C.logDark });
+  fence(k, 0.42, F, F, F, { h: 0.4, color: C.logDark });
+  cow(k, -0.45, 0.35, 0.5, '#96684a');
+  cow(k, 0.55, -0.45, -0.7, '#d8cfc0', '#a5714b');
+  k.at(-0.5, 0, -0.82, () => {
+    k.box(0.85, 0.2, 0.3, 0, 0.08, 0, C.plankDark);
+    for (let i = 0; i < 4; i++) k.blob(0.09, 0.08, 0.09, -0.28 + i * 0.19, 0.3, 0.02, '#e08a3e', { detail: -1, rough: 0.3 });
+    for (let i = 0; i < 3; i++) k.blob(0.07, 0.05, 0.07, -0.2 + i * 0.2, 0.36, -0.03, C.leaf, { detail: -1 });
+  });
+  k.cone(0.36, 0.04, 0.6, 9, 0.88, 0, -0.78, C.thatch, { vary: 0.12 });
+  barrel(k, 0.92, 0.88);
+};
+
 const lumberjack: Make = (k) => {
   k.at(-0.32, 0, -0.36, () => {
     cabin(k, { w: 0.92, d: 0.82, h: 0.46, color: C.log });
@@ -1006,7 +1076,7 @@ const carpenter: Make = (k) => {
 const MAKE: Record<Kind, Make[]> = {
   townhall: [hall1, hall2, hall3, hall4], house: [house1, house2, house3], warehouse: [warehouse], garden: [garden], school: [school],
   tavern: [tavern], tradepost: [tradepost], gatherer: [gatherer], fisher: [fisher], hunter: [hunter], field: [field],
-  mill: [mill], bakery: [bakery], lumberjack: [lumberjack], forester: [forester], quarry: [quarry], claypit: [claypit],
+  mill: [mill], bakery: [bakery], coop: [coop], cattle: [cattle], lumberjack: [lumberjack], forester: [forester], quarry: [quarry], claypit: [claypit],
   mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy], carpenter: [carpenter],
 };
 
