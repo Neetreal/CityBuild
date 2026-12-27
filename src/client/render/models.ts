@@ -968,11 +968,43 @@ const charcoal: Make = (k) => {
   return { smoke: [[0.14, 1.0, -0.16]] };
 };
 
+const carpenter: Make = (k) => {
+  // Избушка-мастерская
+  k.at(-0.55, 0, -0.2, () => {
+    cabin(k, { w: 1.5, d: 1.1, h: 0.56, y: 0.1, color: C.logPale });
+    roof(k, { w: 1.5, d: 1.1, h: 0.52, y: 0.66, style: 'thatch', over: 0.15 });
+    door(k, 0.4, 0.1, 0.6, 0, { h: 0.4 });
+    win(k, -0.25, 0.32, 0.6, 0, { w: 0.18, h: 0.18, frame: C.trim, shutter: C.blue });
+  });
+  // Открытый навес с верстаком: рукоять из дерева, головка из камня
+  k.at(0.95, 0, -0.15, () => {
+    for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(0.07, 0.72, 0.07, x * 0.45, 0, z * 0.48, C.logDark);
+    roof(k, { w: 1.0, d: 1.08, h: 0.3, y: 0.7, over: 0.14, style: 'plank' });
+    k.box(0.78, 0.07, 0.34, 0, 0.3, 0.05, C.plank);
+    for (const s of [-1, 1]) k.box(0.06, 0.3, 0.28, s * 0.32, 0.12, 0.05, C.plankDark);
+    k.cone(0.05, 0.045, 0.42, 7, -0.18, 0.37, 0.05, C.logPale, { rz: PI / 2 });
+    k.box(0.1, 0.07, 0.05, 0.08, 0.38, 0.05, '#8d96a3');
+    k.box(0.04, 0.22, 0.04, 0.24, 0.42, 0.16, C.logPale, { rz: 0.5 });
+    k.box(0.09, 0.06, 0.04, 0.3, 0.5, 0.16, '#8d96a3', { rz: 0.5 });
+  });
+  // Козлы с бревном перед навесом
+  k.at(-0.1, 0, 0.62, () => {
+    for (const s of [-1, 1]) {
+      k.box(0.05, 0.34, 0.05, s * 0.3, 0.1, -0.09, C.logDark, { rx: 0.4 });
+      k.box(0.05, 0.34, 0.05, s * 0.3, 0.1, 0.09, C.logDark, { rx: -0.4 });
+    }
+    k.cone(0.07, 0.07, 0.85, 8, 0, 0.3, 0, C.logPale, { rz: PI / 2 });
+  });
+  logPile(k, -1.05, 0.55, 3, 0.55, 0.06);
+  stones(k, 1.15, 0.62, 10, 0.24, C.stone, 0.09);
+  return { smoke: [chimney(k, -1.05, -0.62, 0.95, 1.65, C.stone, 0.12)] };
+};
+
 const MAKE: Record<Kind, Make[]> = {
   townhall: [hall1, hall2, hall3, hall4], house: [house1, house2, house3], warehouse: [warehouse], garden: [garden], school: [school],
   tavern: [tavern], tradepost: [tradepost], gatherer: [gatherer], fisher: [fisher], hunter: [hunter], field: [field],
   mill: [mill], bakery: [bakery], lumberjack: [lumberjack], forester: [forester], quarry: [quarry], claypit: [claypit],
-  mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy],
+  mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy], carpenter: [carpenter],
 };
 
 export const HOUSE_VARIANTS = 3;
