@@ -98,6 +98,11 @@ function start() {
   effect(() => {
     view.weatherSlow = S.speed.value === 0;
   });
+  view.onFlash = (far) => {
+    // Звук летит медленнее света: дальние разряды слышны позже ближних
+    const delay = far < 0.35 ? 150 : far < 0.75 ? 600 : 1300;
+    setTimeout(() => playSfx('thunder'), delay);
+  };
   effect(() => {
     S.memory.set('badges', S.badges.value ? '1' : '0');
   });

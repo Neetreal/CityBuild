@@ -5,7 +5,7 @@
 import { effect } from '@preact/signals';
 import * as S from './store';
 
-export type Sfx = 'click' | 'build' | 'error' | 'coin' | 'done' | 'found';
+export type Sfx = 'click' | 'build' | 'error' | 'coin' | 'done' | 'found' | 'thunder';
 
 interface Nodes {
   ctx: AudioContext;
@@ -177,6 +177,13 @@ const SFX: Record<Sfx, (n: Nodes, t: number) => void> = {
   },
   found: (n, t) => {
     [392, 494, 587, 784].forEach((f, i) => tone(n, f, t + i * 0.06, 0.7, 0.07, 'triangle', n.sfx, 0.05));
+  },
+  thunder: (n, t) => {
+    // Раскат: низкий шум с длинным хвостом, поверх — глухой гул синуса
+    noise(n, t, 1.8, 0.5, 110, 0.5);
+    noise(n, t + 0.12, 1.2, 0.38, 65, 0.5);
+    noise(n, t + 0.45, 0.9, 0.26, 185, 0.6);
+    slide(n, t, 90, 38, 1.3, 0.22, 'sine');
   },
 };
 

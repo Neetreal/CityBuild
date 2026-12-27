@@ -137,6 +137,76 @@ export class Weather {
   }
 }
 
+/** Осенний листопад: кувыркающиеся листки вокруг точки взгляда, на паузе почти замеряют. */
+export class Leaves {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly u = {
+    uTime: { value: 0 },
+    uCenter: { value: new THREE.Vector3() },
+    uSize: { value: 30 },
+    uAmount: { value: 0 },
+  };
+  static readonly COUNT = 900;
+  private clock = 0;
+
+  constructor() {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const seed = new Float32Array(Leaves.COUNT * 4);
+    for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: this.u,
+      vertexShader: /* glsl */ `
+        attribute vec4 aSeed;
+        uniform float uTime, uSize, uAmount;
+        uniform vec3 uCenter;
+        varying float vA; varying vec2 vUv2; varying float vCol;
+        void main() {
+          vec3 box = vec3(uSize, uSize * 0.45, uSize);
+          vec3 p = aSeed.xyz * box;
+          p.y -= uTime * (0.45 + aSeed.w * 0.5);
+          float sway = uTime * (0.6 + aSeed.x) + aSeed.w * 40.0;
+          p.x += sin(sway) * 0.8 + uTime * 0.35;
+          p.z += cos(sway * 0.8) * 0.8;
+          p = mod(p - uCenter, box) + uCenter - vec3(box.x * 0.5, 0.0, box.z * 0.5);
+          float a1 = uTime * (1.2 + aSeed.y * 2.0) + aSeed.x * 40.0;
+          float a2 = uTime * (0.9 + aSeed.z * 1.7) + aSeed.w * 40.0;
+          mat3 rx = mat3(1.0, 0.0, 0.0, 0.0, cos(a1), sin(a1), 0.0, -sin(a1), cos(a1));
+          mat3 rz = mat3(cos(a2), sin(a2), 0.0, -sin(a2), cos(a2), 0.0, 0.0, 0.0, 1.0);
+          vec3 lp = rz * rx * vec3(position.xy, 0.0) * (0.13 + aSeed.z * 0.11);
+          vA = step(aSeed.x * 0.5 + aSeed.z * 0.5, uAmount);
+          vCol = aSeed.y;
+          vUv2 = position.xy * 2.0;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p + lp, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vA; varying vec2 vUv2; varying float vCol;
+        void main() {
+          float a = smoothstep(1.0, 0.5, length(vUv2 * vec2(1.0, 1.6))) * vA * 0.95;
+          vec3 col = mix(vec3(0.85, 0.45, 0.10), vec3(0.96, 0.72, 0.16), smoothstep(0.0, 0.5, vCol));
+          col = mix(col, vec3(0.72, 0.24, 0.08), smoothstep(0.5, 1.0, vCol));
+          gl_FragColor = vec4(col, a);
+        }`,
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, Leaves.COUNT);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+    this.mesh.visible = false;
+  }
+
+  update(target: THREE.Vector3, dist: number, amount: number, dt = 0, slow = false) {
+    this.clock += dt * (slow ? 0.05 : 1);
+    this.u.uTime.value = this.clock;
+    this.mesh.visible = amount > 0.02;
+    this.u.uAmount.value = Math.min(1, amount);
+    this.u.uSize.value = Math.min(70, Math.max(16, dist * 1.25));
+    this.u.uCenter.value.copy(target);
+  }
+}
+
 /** Недолгие вспышки: пыль над законченной стройкой, круги меток. */
 export class Bursts {
   readonly group = new THREE.Group();
