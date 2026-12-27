@@ -34,6 +34,8 @@ export const KINDS = [
   'field',
   'mill',
   'bakery',
+  'coop',
+  'cattle',
   'lumberjack',
   'forester',
   'quarry',
@@ -160,6 +162,16 @@ export const BUILDINGS: Record<Kind, BuildingDef> = {
     recipe: { in: { flour: 8, wood: 1 }, out: { bread: 15 }, ticks: 150 }, prio: 4,
   },
 
+  coop: {
+    name: 'Птичник', desc: 'Куры клюют репу и дают мясо круглый год.',
+    cat: 'food', w: 2, h: 2, cost: { wood: 16 }, work: 170, jobs: 1, tech: 'farming', prio: 5,
+    recipe: { in: { turnip: 3 }, out: { meat: 2 }, ticks: 200 },
+  },
+  cattle: {
+    name: 'Загон скота', desc: 'Скотина откармливается репой и даёт мясо круглый год.',
+    cat: 'food', w: 3, h: 3, cost: { wood: 30, stone: 10 }, work: 380, jobs: 2, tech: 'rotation', prio: 4,
+    recipe: { in: { turnip: 8 }, out: { meat: 5 }, ticks: 320 },
+  },
   lumberjack: {
     name: 'Хижина лесоруба', desc: 'Рубит взрослые деревья вокруг.',
     cat: 'raw', w: 2, h: 2, cost: { wood: 12 }, work: 120, jobs: 2, radius: 10,
