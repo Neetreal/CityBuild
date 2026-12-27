@@ -468,6 +468,10 @@ function TownSheet({ t }: { t: TownView }) {
         <p>Сейчас свободно: <b>{t.free}</b>. Они строят, носят, убирают урожай и собирают помеченное. Сколько людей не ставить на работу:</p>
         <Stepper v={t.minFree} max={30} set={(n) => command({ k: 'minfree', n })} label="Держать свободными" />
       </div>
+      <div class="stepper-row">
+        <p>Значки проблем над зданиями: нет работников, сырья или места на складе.</p>
+        <button class="btn thin" onClick={() => (S.badges.value = !S.badges.value)}>{S.badges.value ? 'Включены' : 'Выключены'}</button>
+      </div>
     </Window>
   );
 }

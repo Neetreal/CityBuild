@@ -87,7 +87,7 @@ export class Labels {
     const g = S.game.now;
     const { view } = this;
     if (g && S.link.value !== 'menu') {
-      if (view.rig.dist < 62) {
+      if (view.rig.dist < 62 && S.badges.value) {
         for (const b of g.buildings.values()) {
           const t = trouble(b, g);
           if (!t) continue;
