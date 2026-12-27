@@ -98,6 +98,9 @@ function start() {
   effect(() => {
     view.weatherSlow = S.speed.value === 0;
   });
+  effect(() => {
+    S.memory.set('badges', S.badges.value ? '1' : '0');
+  });
 
   // --- Кадр ---
   let last = performance.now();

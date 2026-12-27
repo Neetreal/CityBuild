@@ -116,6 +116,8 @@ export const help = signal(false);
 /** Основное управление пальцем: подсказки не должны говорить про мышь и клавиши. */
 export const finger = matchMedia('(pointer: coarse)').matches;
 export const quality = signal<'auto' | 'high' | 'low'>((memory.get('quality') as 'auto') || 'auto');
+/** Значки проблем над зданиями; выключаются в окне ратуши, выбор помним между визитами. */
+export const badges = signal(memory.get('badges') !== '0');
 // Громкости звука (0..1). По умолчанию НЕ максимум: общая 60%, музыка 50%, эффекты 70%.
 // Итог на канале — произведение общей и канальной.
 const volOf = (key: string, def: number) => {
