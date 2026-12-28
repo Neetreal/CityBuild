@@ -1,9 +1,11 @@
-// Игрок-бот (сложность «средняя»): ведёт город обычными командами, как человек.
-// Живёт в комнате рядом с людьми: Room зовёт think() раз в 50 тиков для каждого бот-города.
+// Игрок-бот: ведёт город обычными командами, как человек.
+// Живёт в комнате рядом с людьми: Room зовёт think() раз в 50 тиков для каждого бот-города;
+// лёгкий бот внутри думает реже и играет слабее (см. профиль в think()).
 import { BUILDINGS, HALL_MAX, HALL_UPGRADES, footprint, type Kind } from '../shared/buildings';
 import { claimCost, claimError, countTargets, idx, placementError, roadLine } from '../shared/placement';
 import type { Res } from '../shared/resources';
-import { canResearch, eraOf, type TechId } from '../shared/tech';
+import type { BotLevel } from '../shared/protocol';
+import { TECH, canResearch, eraOf, type TechId } from '../shared/tech';
 import { run, ownedProvinces } from './commands';
 import { step } from './towns';
 import { avail, bedsOf, foodTotal, type Town, World } from './world';
@@ -14,7 +16,16 @@ const ORDER: TechId[] = [
 ];
 
 export class Bot {
-  constructor(readonly w: World, readonly t: Town) {}
+  /** Следующий тик, когда лёгкий бот проснётся думать. */
+  private nextThink = 0;
+  /** Сколько раз лёгкий бот уже думал — редкие решения растягиваются по этим шагам. */
+  private thoughts = 0;
+
+  constructor(readonly w: World, readonly t: Town, readonly level: BotLevel = 'medium') {}
+
+  private get easy() {
+    return this.level === 'easy';
+  }
 
   private count(k: Kind, done = false) {
     let n = 0;
@@ -56,14 +67,22 @@ export class Bot {
 
   think() {
     const { w, t } = this;
+    if (this.easy) {
+      // Лёгкий бот реагирует втрое реже среднего
+      if (w.tick < this.nextThink) return;
+      this.nextThink = w.tick + 150;
+    }
+    this.thoughts++;
     if (!t.research) {
-      const next = ORDER.find((id) => canResearch(id, t.techs, this.w.buildings.get(this.t.hall)?.lvl ?? 1));
+      const next = ORDER.find(
+        (id) => canResearch(id, t.techs, this.w.buildings.get(this.t.hall)?.lvl ?? 1) && (!this.easy || TECH[id].era === 0 || this.thoughts % 3 === 0),
+      );
       if (next) run(w, t, { k: 'research', id: next }, 'Бот');
     }
     const hall = w.buildings.get(t.hall)!;
     const pop = [...w.citizensOf(t.id)].length;
     const sites = [...w.buildingsOf(t.id)].filter((b) => !b.done).length;
-    if (sites >= 3) return;
+    if (sites >= (this.easy ? 1 : 3)) return;
     const beds = [...w.buildingsOf(t.id)].reduce((n, b) => n + bedsOf(b), 0) + (this.count('house') - this.count('house', true)) * 5;
     if (t.res.wood < 60) run(w, t, { k: 'mark', x0: hall.x - 9, y0: hall.y - 9, x1: hall.x + 12, y1: hall.y + 12, what: 1, on: true }, 'Бот');
     if (t.res.stone < 30 && !this.count('quarry')) run(w, t, { k: 'mark', x0: hall.x - 24, y0: hall.y - 24, x1: hall.x + 24, y1: hall.y + 24, what: 2, on: true }, 'Бот');
@@ -72,8 +91,8 @@ export class Bot {
     const food = foodTotal(t) / Math.max(1, pop);
     const foodSite = [...w.buildingsOf(t.id)].some((b) => !b.done && ['gatherer', 'fisher', 'hunter', 'field'].includes(b.kind));
     if (food < 5) {
-      for (const r of ['stone', 'pottery', 'clay', 'wood'] as const) if (t.res[r] > 90) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');
-      for (const r of ['turnip', 'fish'] as const) if (t.gold > 80) run(w, t, { k: 'trade', r, n: 25 }, 'Бот');
+      for (const r of ['stone', 'pottery', 'clay', 'wood'] as const) if (t.res[r] > (this.easy ? 160 : 90)) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');
+      for (const r of ['turnip', 'fish'] as const) if (t.gold > (this.easy ? 160 : 80)) run(w, t, { k: 'trade', r, n: 25 }, 'Бот');
     }
     const want = (k: Kind, n: number) => this.count(k) < n && this.place(k);
     if (want('gatherer', 1)) return;
@@ -106,18 +125,19 @@ export class Bot {
     for (const b of w.buildingsOf(t.id)) if (b.kind === 'field' && t.techs.includes('milling')) run(w, t, { k: 'crop', id: b.id, c: k++ % 2 ? 'turnip' : 'wheat' }, 'Бот');
     // Улучшение ратуши покупаем раньше продаж: радиус покупки земли равен уровню,
     // а продажа излишков не должна съесть материалы улучшения
-    if (hall.lvl < HALL_MAX) {
+    // Лёгкий бот не поднимает ратушу выше второго уровня: третьей эпохи и её технологий у него не будет
+    if (hall.lvl < (this.easy ? 2 : HALL_MAX)) {
       const up = HALL_UPGRADES[hall.lvl - 1];
       const lack = (Object.entries(up.cost) as [Res, number][]).some(([r, n]) => avail(t, r) < n);
-      if (eraOf(t.techs) >= up.era && t.gold >= up.gold && !lack) run(w, t, { k: 'upgrade' }, 'Бот');
+      if (eraOf(t.techs) >= up.era && t.gold >= up.gold + (this.easy ? 200 : 0) && food >= (this.easy ? 8 : 0) && !lack) run(w, t, { k: 'upgrade' }, 'Бот');
     }
     // Излишки продаём, инструменты докупаем
     for (const r of ['wood', 'pottery', 'stone', 'fish', 'turnip'] as const) {
-      if (t.res[r] > 160) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');
+      if (t.res[r] > (this.easy ? 260 : 160)) run(w, t, { k: 'trade', r, n: -30 }, 'Бот');
     }
-    if (t.res.tools < 4 && t.gold > 150) run(w, t, { k: 'trade', r: 'tools', n: 5 }, 'Бот');
+    if (t.res.tools < 4 && t.gold > (this.easy ? 300 : 150)) run(w, t, { k: 'trade', r: 'tools', n: 5 }, 'Бот');
     const cost = claimCost(ownedProvinces(w, t));
-    if (t.gold > cost + 120) {
+    if (t.gold > cost + (this.easy ? 400 : 120)) {
       const p = w.map.provinces
         .filter((q) => !claimError(w, q.id, t.id) && q.land > 50)
         .sort((a, b) => Math.hypot(a.x - hall.x, a.y - hall.y) - Math.hypot(b.x - hall.x, b.y - hall.y))[0];

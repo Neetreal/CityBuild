@@ -4,7 +4,7 @@ import { useSignal, useSignalEffect } from '@preact/signals';
 import type { RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { MAP_SIZES, MAX_PLAYERS, PLAYER_COLORS } from '../../shared/config';
-import type { RoomInfo } from '../../shared/protocol';
+import type { BotLevel, RoomInfo } from '../../shared/protocol';
 import { PROV_S } from '../../shared/worldgen';
 import { plural } from '../../shared/text';
 import { command, createRoom, joinRoom } from '../net';
@@ -16,7 +16,7 @@ import { Icon } from './icons';
 function about(r: RoomInfo, mine: boolean) {
   const n = r.players.length;
   const where = r.town ? `${r.town}, год ${r.year}` : 'Город ещё не основан';
-  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}${r.bots ? ` · бот-городов: ${r.bots}` : ''}`;
+  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}${r.bots ? ` · бот-городов: ${r.bots} (${r.level === 'easy' ? 'лёгкая' : 'средняя'})` : ''}`;
 }
 
 const SIZE_NAMES: Record<number, string> = { 72: 'Маленькая', 144: 'Средняя', 216: 'Большая' };
@@ -39,6 +39,7 @@ export function Menu() {
   const mapSize = useSignal<number>(144);
   /** Сколько бот-городов основано сразу и сколько людей может подключиться; вместе не больше 8 мест. */
   const bots = useSignal(2);
+  const level = useSignal<BotLevel>('medium');
   const seats = useSignal(6);
   const setBots = (n: number) => {
     bots.value = n;
@@ -145,7 +146,7 @@ export function Menu() {
   const missing = invite && seen.value && !seen.value.room ? seen.value : null;
   const waiting = invite && !boxes.length && (!missing || missing.wait);
   const others = towns.value.filter((t) => boxes.every((b) => b.room.code !== t.code));
-  const create = () => go(() => createRoom(seed.value, mapSize.value, { bots: bots.value, level: 'medium', cap: seats.value }));
+  const create = () => go(() => createRoom(seed.value, mapSize.value, { bots: bots.value, level: level.value, cap: seats.value }));
   /** Главная кнопка экрана — «Основать». Главная срабатывает и по Enter в поле имени. */
   const fresh = !invite && !boxes.length;
 
@@ -265,11 +266,11 @@ export function Menu() {
                 ))}
               </div>
             </div>
-            <div class="field">
+            <div class="field" title="Лёгкие боты думают реже, строят медленнее и не уходят дальше второй эпохи">
               <span>Сложность ботов</span>
               <div class="sizes">
-                <button type="button" disabled title="Появится позже">Лёгкая</button>
-                <button type="button" aria-pressed title="Боты играют размеренно: строят, торгуют, исследуют">Средняя</button>
+                <button type="button" aria-pressed={level.value === 'easy'} disabled={busy} title="Боты играют спокойно: думают реже, строят по одному зданию и не поднимают ратушу выше второго уровня" onClick={() => (level.value = 'easy')}>Лёгкая</button>
+                <button type="button" aria-pressed={level.value === 'medium'} disabled={busy} title="Боты играют размеренно: строят, торгуют, исследуют" onClick={() => (level.value = 'medium')}>Средняя</button>
                 <button type="button" disabled title="Появится позже">Сложная</button>
               </div>
             </div>

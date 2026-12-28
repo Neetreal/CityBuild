@@ -116,7 +116,7 @@ export interface LogEntry {
   y?: number;
 }
 
-export type BotLevel = 'medium';
+export type BotLevel = 'easy' | 'medium';
 
 export interface PlayerView {
   id: number;
@@ -124,6 +124,8 @@ export interface PlayerView {
   color: string;
   /** Городом управляет бот, а не человек. */
   bot?: boolean;
+  /** Сложность бота, если это бот. */
+  level?: BotLevel;
   /** В каком городе игрок сейчас строит. 0 — ещё не выбрал. */
   town: number;
   /** Городы, которые этот игрок основал. */
@@ -188,6 +190,8 @@ export interface RoomInfo {
   players: string[];
   /** Сколько городов ведут боты. */
   bots?: number;
+  /** Сложность ботов, если они есть. */
+  level?: BotLevel;
 }
 
 export type ClientMsg =

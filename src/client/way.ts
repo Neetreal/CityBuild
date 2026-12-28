@@ -1,9 +1,9 @@
 // Где живёт город и как до него добраться. Способов два: на сервере (serverWay.ts) или прямо в браузере
 // того, кто его открыл (src/web/way.ts). Какой попадёт в сборку под именем «#way», решает vite.config.ts.
-import type { RoomInfo } from '../shared/protocol';
+import type { BotLevel, RoomInfo } from '../shared/protocol';
 
 export type Want =
-  | { k: 'create'; seed: string; size: number; bots: number; level: 'medium'; cap: number }
+  | { k: 'create'; seed: string; size: number; bots: number; level: BotLevel; cap: number }
   | { k: 'join'; room: string };
 
 /** Соединение с городом. */

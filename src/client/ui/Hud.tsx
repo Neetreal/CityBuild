@@ -22,6 +22,9 @@ export const scene: { look: (x: number, y: number, dist?: number) => void; hint:
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
 
+/** Подпись сложности бота для списков: у лёгкой — уточнение, средняя — как раньше. */
+const botLevel = (level?: string) => (level === 'easy' ? ', лёгкая' : '');
+
 // --- Верхняя доска ---
 
 function Stat({ icon, pic, value, sub, title, bad, onClick }: { icon?: IconName; pic?: Res | 'gold'; value: ComponentChildren; sub?: ComponentChildren; title: string; bad?: boolean; onClick?: () => void }) {
@@ -236,7 +239,7 @@ export function Founding() {
               <button class="btn" key={o.id} onClick={() => go(o.id)}>
                 <i class="flag" style={`--c:${o.color}`} />
                 {o.name}
-                {botTowns.has(o.id) && <small> · бот</small>}
+                {botTowns.has(o.id) && <small> · бот{botLevel(S.players.value.find((p) => p.bot && p.towns.includes(o.id))?.level)}</small>}
               </button>
             ))}
           </div>
@@ -295,7 +298,7 @@ export function Feed() {
       <div class="people">
         {friends.map((p) => {
           const town = p.town ? S.game.now?.towns.get(p.town) : undefined;
-          const who = `${p.name}${p.bot ? ' (бот)' : p.id === S.me.value ? ' (вы)' : ''}`;
+          const who = `${p.name}${p.bot ? ` (бот${botLevel(p.level)})` : p.id === S.me.value ? ' (вы)' : ''}`;
           return (
             <i class="face" style={`--c:${p.color}`} title={town ? `${who} — в городе ${town.name}, жителей ${town.pop}` : who}>
               {p.name.slice(0, 1).toUpperCase()}

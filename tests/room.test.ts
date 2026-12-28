@@ -291,6 +291,41 @@ describe('боты', () => {
     room.stop();
     restored.stop();
   });
+
+  it('лёгкая сложность доходит до ботов и переживает сохранение', () => {
+    const w = new World('лёгкие');
+    const room = new Room('ЛЁГКИЕ', w, { bots: 2, cap: 4, level: 'easy' });
+    expect(room.level).toBe('easy');
+    const bots = [...room.players.values()].filter((p) => p.bot);
+    expect(bots).toHaveLength(2);
+    for (const p of bots) expect(p.level).toBe('easy');
+    expect(room.info().level).toBe('easy');
+    const restored = Room.restore(room.toFile());
+    expect(restored.level).toBe('easy');
+    for (const p of [...restored.players.values()].filter((q) => q.bot)) expect(p.level).toBe('easy');
+    expect(() => restored.thinkBots()).not.toThrow();
+    room.stop();
+    restored.stop();
+  });
+
+  it('лёгкий бот развивается, но не уходит дальше второй эпохи', () => {
+    const w = new World('спокойный');
+    const room = new Room('СПОКОЙ', w, { bots: 1, cap: 2, level: 'easy' });
+    const bot = [...room.players.values()].find((p) => p.bot)!;
+    const town = w.towns.get(bot.town)!;
+    const YEAR = 4800;
+    for (let k = 0; k < YEAR * 2; k++) {
+      stepWorld(w);
+      if (w.tick % 50 === 0) room.thinkBots();
+    }
+    const buildings = [...w.buildingsOf(town.id)];
+    const hall = w.buildings.get(town.hall)!;
+    expect(buildings.length).toBeGreaterThan(2);
+    expect([...w.citizensOf(town.id)].length).toBeGreaterThan(0);
+    expect(hall.lvl).toBeLessThanOrEqual(2);
+    expect(town.techs).not.toContain('metallurgy');
+    room.stop();
+  });
 });
 
 describe('сбой симуляции', () => {
