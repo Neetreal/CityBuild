@@ -18,9 +18,9 @@ import { Icon, ResPic, type IconName } from './icons';
 
 const num = (n: number) => (Math.round(n * 10) / 10).toString().replace('.', ',');
 
-export function Window({ title, icon, wide, cls, bodyRef, onClose, children }: { title: string; icon: IconName; wide?: boolean; cls?: string; bodyRef?: Ref<HTMLDivElement>; onClose: () => void; children: ComponentChildren }) {
+export function Window({ title, icon, wide, full, cls, bodyRef, onClose, children }: { title: string; icon: IconName; wide?: boolean; full?: boolean; cls?: string; bodyRef?: Ref<HTMLDivElement>; onClose: () => void; children: ComponentChildren }) {
   return (
-    <section class={[wide ? 'window wide' : 'window', cls].filter(Boolean).join(' ')} role="dialog" aria-label={title}>
+    <section class={[full ? 'window full' : wide ? 'window wide' : 'window', cls].filter(Boolean).join(' ')} role="dialog" aria-label={title}>
       <header>
         <Icon n={icon} size={24} />
         <h2>{title}</h2>
@@ -145,7 +145,7 @@ function Science({ t }: { t: TownView }) {
   const body = useRef<HTMLDivElement>(null);
   usePan(body);
   return (
-    <Window title="Наука" icon="science" wide cls="tree" bodyRef={body} onClose={close}>
+    <Window title="Наука" icon="science" full cls="tree" bodyRef={body} onClose={close}>
       {all ? <p class="lead">Изучено всё, что известно мастерам. Учителей можно отпустить на другую работу.</p> : <p class="lead">
         Накоплено очков: <b>{t.sci}</b>. За сезон прибывает около <b>{t.sciRate}</b>: по два от каждого взрослого и больше от учителей.
         {t.research && t.sciRate > 0 && <> До открытия примерно {num(left / t.sciRate)} сезона.</>}
