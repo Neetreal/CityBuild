@@ -8,7 +8,7 @@ import { foundTown, step } from '../src/sim/towns';
 import { avail, bedsOf, foodTotal, type Town, World } from '../src/sim/world';
 
 const ORDER: TechId[] = [
-  'farming', 'forestry', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'charcoal', 'gardens',
+  'farming', 'forestry', 'charcoal', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'gardens',
   'metallurgy', 'rotation', 'architecture', 'saws', 'guilds',
 ];
 

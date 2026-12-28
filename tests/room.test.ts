@@ -283,7 +283,7 @@ describe('провинции вокруг ратуши', () => {
       const t = [...w.towns.values()][0];
       const hallB = w.buildings.get(t.hall)!;
       t.gold = 99999;
-      Object.assign(t.res, { wood: 999, stone: 999, clay: 999, iron: 999, tools: 999, pottery: 999, ale: 999 });
+      Object.assign(t.res, { wood: 999, stone: 999, clay: 999, ore: 999, iron: 999, tools: 999, pottery: 999, ale: 999 });
       const hall = hallProvince(w, t.id);
       // Кратчайший путь по соседним провинциям до шестой
       const parent = new Map<number, number>([[hall, -1]]);
