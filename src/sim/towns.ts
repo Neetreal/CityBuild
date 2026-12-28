@@ -12,7 +12,7 @@ import { Terrain } from '../shared/worldgen';
 import { abort, abortFor, act, localTemp, plotYield, setPlan } from './citizens';
 import { FEMALE, MALE } from './names';
 import {
-  add, avail, bedsOf, foodTotal, newBuilding, newTown,
+  add, avail, bedsOf, foodTotal, newBuilding, newTown, relOf, setRel,
   type Building, type Citizen, type Town, type World,
 } from './world';
 
@@ -251,7 +251,22 @@ export function finishResearch(w: World, t: Town) {
 
 // --- Управление городом раз в секунду ---
 
+/** Истекшие предложения гаснут молча; истекшее перемирие возвращает обе стороны к нейтралитету. */
+function expireDiplomacy(w: World, t: Town) {
+  t.offers = t.offers.filter((o) => o.until > w.tick);
+  for (const [id, until] of Object.entries(t.truceUntil) as [string, number][]) {
+    if (until > w.tick) continue;
+    delete t.truceUntil[Number(id)];
+    const other = w.towns.get(Number(id));
+    if (!other || relOf(t, other.id) !== 'truce') continue;
+    setRel(t, other, 'neutral');
+    w.log(t, 'info', `Перемирие с городом ${other.name} закончилось`, w.buildings.get(other.hall));
+    w.log(other, 'info', `Перемирие с городом ${t.name} закончилось`, w.buildings.get(t.hall));
+  }
+}
+
 function manage(w: World, t: Town) {
+  expireDiplomacy(w, t);
   const people = [...w.citizensOf(t.id)];
   const adults = people.filter((c) => w.age(c) >= ADULT_AGE);
   assignHomes(w, t, people);

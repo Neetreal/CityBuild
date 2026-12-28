@@ -23,7 +23,7 @@ export type Tool =
   | { k: 'land' }
   | { k: 'raze' };
 
-export type Panel = 'science' | 'trade' | 'stock' | 'town' | null;
+export type Panel = 'science' | 'trade' | 'stock' | 'town' | 'relations' | null;
 
 /** Настройки и имя помним между визитами. Во встроенных окнах хранилище бывает закрыто. */
 export const memory = {

@@ -56,7 +56,14 @@ export function load(d: SaveData): World {
   w.market = { ...d.market };
   // Копируем глубоко, чтобы мир не делил объекты с сохранением
   const copy = structuredClone({ t: d.towns, b: d.buildings, c: d.citizens });
-  for (const t of copy.t) w.towns.set(t.id, t);
+  for (const t of copy.t) {
+    // У старых сохранений политики нет — город начинает с нейтралитета ко всем
+    t.rel ??= {};
+    t.truceUntil ??= {};
+    t.offers ??= [];
+    t.rep ??= 0;
+    w.towns.set(t.id, t);
+  }
   for (const b of copy.b) {
     // У старых сохранений уровня может не быть — ратуша и дома начинаются с первого
     if (!(b.lvl >= 1)) b.lvl = 1;

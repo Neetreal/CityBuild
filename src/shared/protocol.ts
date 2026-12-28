@@ -75,6 +75,28 @@ export interface HappyParts {
   fun: number;
 }
 
+/** Отношения между городами: нейтралитет, дружба, союз, перемирие. */
+export type RelState = 'neutral' | 'friend' | 'ally' | 'truce';
+
+/** Что можно предложить другому городу. */
+export type OfferKind = 'friend' | 'ally' | 'truce' | 'province';
+
+/** Дипломатическое предложение: живёт на городе-адресате до решения или истечения. */
+export interface DiploOffer {
+  id: number;
+  /** Город, который предложил. */
+  from: number;
+  /** Город, которому предложили. */
+  to: number;
+  kind: OfferKind;
+  /** Провинция в предложении о выкупе, если kind — 'province'. */
+  prov?: number;
+  /** Цена выкупа в предложении о провинции. */
+  price?: number;
+  /** Тик, до которого предложение живёт. */
+  until: number;
+}
+
 export interface TownView {
   id: number;
   name: string;
@@ -106,6 +128,14 @@ export interface TownView {
   used: ResMap;
   madePrev: ResMap;
   usedPrev: ResMap;
+  /** Отношения этого города с другими: номер города → состояние. */
+  rel: Partial<Record<number, RelState>>;
+  /** До какого тика действует перемирие с городом. */
+  truceUntil: Partial<Record<number, number>>;
+  /** Входящие предложения этому городу. */
+  offersIn: DiploOffer[];
+  /** Исходящие предложения этого города другим. */
+  offersOut: DiploOffer[];
 }
 
 export interface LogEntry {
@@ -161,7 +191,9 @@ export type Command =
   | { k: 'research'; id: TechId }
   | { k: 'trade'; r: Res; n: number }
   | { k: 'minfree'; n: number }
-  | { k: 'rename'; name: string };
+  | { k: 'rename'; name: string }
+  /** Политика между городами: предложить, принять, отклонить, отозвать или разорвать отношения с городом to. */
+  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break'; kind?: OfferKind; offer?: number; prov?: number; price?: number };
 
 /** Биты для команды mark. */
 export const MARK_TREES = 1;

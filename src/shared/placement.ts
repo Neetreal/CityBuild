@@ -202,14 +202,16 @@ export function hallSite(g: WithBuildings, at: { x: number; y: number }, near?: 
 }
 
 /** Причина, по которой нельзя проложить дорогу, или null. */
-export function roadError(g: Grid, i: number, town: number): string | null {
+/** allow — чужие города, чью землю можно пересекать дорогой (друзья и союзники). */
+export function roadError(g: Grid, i: number, town: number, allow?: ReadonlySet<number>): string | null {
   const t = g.map.terrain[i];
   if (t === Terrain.rock) return 'Мешают горы';
   if (t === Terrain.deep) return 'Слишком глубоко для моста';
   if (g.road[i]) return 'Дорога уже есть';
   if (g.bat[i]) return 'Место занято';
   if (isDeposit(g.obj[i])) return 'Мешают залежи';
-  if (ownerAt(g, i) !== town) return 'Это не ваша земля';
+  const owner = ownerAt(g, i);
+  if (owner !== town && !(owner && allow?.has(owner))) return 'Это не ваша земля';
   return null;
 }
 

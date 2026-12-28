@@ -468,6 +468,7 @@ export function Shelf() {
           <ToolButton n="trade" name="Торговля" k="T" on={S.panel.value === 'trade'} onClick={open('trade')} />
           <ToolButton n="stock" name="Склад" on={S.panel.value === 'stock'} onClick={open('stock')} />
           <ToolButton n="people" name="Жители" on={S.panel.value === 'town'} onClick={open('town')} />
+          <ToolButton n="link" name="Союзы" k="V" on={S.panel.value === 'relations'} onClick={open('relations')} note={t.offersIn.length ? <i class="dot" /> : null} />
         </div>
       </nav>
     </footer>

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, MOVE_COST, footprint, type Kind } from '../src/shared/buildings';
-import { claimError, idx, placementError } from '../src/shared/placement';
+import { claimError, idx, placementError, roadError } from '../src/shared/placement';
 import type { Command } from '../src/shared/protocol';
 import { RES, type Res } from '../src/shared/resources';
 import { run } from '../src/sim/commands';
 import { load, save } from '../src/sim/save';
 import { step } from '../src/sim/towns';
-import { bedsOf, foodTotal, type Town } from '../src/sim/world';
+import { bedsOf, foodTotal, relOf, type Town } from '../src/sim/world';
 import { Bot, World, settle } from './bot';
 
 const YEAR = 4800;
@@ -363,6 +363,89 @@ describe('несколько городов на карте', () => {
         }
       }
     }
+  });
+});
+
+describe('политика между городами', () => {
+  function twoTowns(seed = 'политика') {
+    const w = new World(seed);
+    return { w, a: settle(w, 0, 'Север'), b: settle(w, 1, 'Юг') };
+  }
+
+  it('союз вступает только после принятия и виден с обеих сторон', () => {
+    const { w, a, b } = twoTowns();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест')).toBeNull();
+    expect(b.offers).toHaveLength(1);
+    expect(relOf(a, b.id)).toBe('neutral');
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест')).toBeTruthy();
+    const id = b.offers[0].id;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'accept', offer: id }, 'тест')).toBeTruthy();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'reject', offer: id }, 'тест')).toBeNull();
+    expect(b.offers).toHaveLength(0);
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест')).toBeNull();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('ally');
+    expect(relOf(b, a.id)).toBe('ally');
+  });
+
+  it('разрыв союза возвращает нейтралитет и роняет репутацию; перемирие истекает', () => {
+    const { w, a, b } = twoTowns();
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'break' }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('neutral');
+    expect(relOf(b, a.id)).toBe('neutral');
+    expect(a.rep).toBe(-12);
+
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'truce' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(relOf(a, b.id)).toBe('truce');
+    expect(a.truceUntil[b.id]).toBeGreaterThan(w.tick);
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'break' }, 'тест')).toBeTruthy();
+    a.truceUntil[b.id] = w.tick + 5;
+    b.truceUntil[a.id] = w.tick + 5;
+    for (let k = 0; k < 30; k++) step(w);
+    expect(relOf(a, b.id)).toBe('neutral');
+    expect(relOf(b, a.id)).toBe('neutral');
+  });
+
+  it('провинцию можно выкупить у соседа по согласию и по цене; землю под ратушей — нельзя', () => {
+    const { w, a, b } = twoTowns('торговля землей');
+    const built = new Set<number>();
+    for (const bd of w.buildings.values()) for (const i of w.footTiles(bd)) built.add(w.map.province[i]);
+    const p = w.map.provinces.find((q) => w.provOwner[q.id] === a.id && !built.has(q.id) && q.near.some((n) => w.provOwner[n] === a.id))!.id;
+    w.provOwner[p] = b.id;
+    a.gold = 1000;
+    b.gold = 100;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'province', prov: p, price: 500 }, 'тест')).toBeNull();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест')).toBeNull();
+    expect(w.provOwner[p]).toBe(a.id);
+    expect(a.gold).toBe(500);
+    expect(b.gold).toBe(600);
+    const hallB = w.buildings.get(b.hall)!;
+    const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'province', prov: hallProv, price: 500 }, 'тест')).toBeTruthy();
+  });
+
+  it('дорога через землю союзника строится, через чужую — нет', () => {
+    const { w, a, b } = twoTowns('дороги дружбы');
+    const tile = w.map.province.findIndex((pv, i) => w.provOwner[pv] === b.id && roadError(w, i, a.id, new Set([b.id])) === null)!;
+    expect(tile).toBeGreaterThanOrEqual(0);
+    a.gold = 100;
+    expect(run(w, a, { k: 'road', tiles: [tile] }, 'тест')).toBeTruthy();
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'friend' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(run(w, a, { k: 'road', tiles: [tile] }, 'тест')).toBeNull();
+    expect(w.road[tile]).toBe(1);
+  });
+
+  it('сложный бот принимает союз от равного города сам', () => {
+    const { w, a, b } = twoTowns('бот-дипломат');
+    const bot = new Bot(w, b, 'hard');
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест')).toBeNull();
+    bot.think();
+    expect(relOf(a, b.id)).toBe('ally');
+    expect(relOf(b, a.id)).toBe('ally');
   });
 });
 
