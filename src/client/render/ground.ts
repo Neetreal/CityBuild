@@ -278,6 +278,9 @@ export class Ground {
     const state = g.provOwner.map((owner, id) => (owner === town && town ? 1 : owner ? 2 : town && !claimError(g, id, town) ? 3 : 0));
     const mine = new Float32Array(SIZE * SIZE);
     const other = new Float32Array(SIZE * SIZE);
+    const owners = new Int32Array(SIZE * SIZE);
+    // Стыки двух чужих городов: в общей маске other такой стык не виден, поэтому помечаем его отдельно в B-канал uOwn
+    const seam = new Float32Array(SIZE * SIZE);
     // Цвет владельца чужой земли в линейном свете, по городу один раз
     const townCols = new Map<number, [number, number, number]>();
     for (const t of g.towns.values()) {
@@ -295,6 +298,7 @@ export class Ground {
       p[i * 4 + 3] = 255;
       mine[i] = id >= 0 && state[id] === 1 ? 1 : 0;
       other[i] = id >= 0 && state[id] === 2 ? 1 : 0;
+      owners[i] = id >= 0 ? g.provOwner[id] : 0;
       if (id >= 0 && state[id] === 2) {
         const c = townCols.get(g.provOwner[id]);
         if (c) {
@@ -304,9 +308,19 @@ export class Ground {
         }
       }
     }
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const i = idx(x, y);
+        const own = owners[i];
+        if (!own || own === town) continue;
+        for (const n of [x + 1 < SIZE ? i + 1 : -1, y + 1 < SIZE ? i + SIZE : -1]) {
+          if (n >= 0 && owners[n] && owners[n] !== own && owners[n] !== town) seam[i] = seam[n] = 1;
+        }
+      }
+    }
     // Двойное размытие: ступеньки клеток превращаются в плавную линию
-    const blur = (a: Float32Array) => {
-      for (let pass = 0; pass < 2; pass++) {
+    const blur = (a: Float32Array, passes = 2) => {
+      for (let pass = 0; pass < passes; pass++) {
         const src = a.slice();
         for (let y = 0; y < SIZE; y++) {
           for (let x = 0; x < SIZE; x++) {
@@ -324,10 +338,12 @@ export class Ground {
     blur(fr);
     blur(fg);
     blur(fb);
+    blur(seam, 1);
     const oc = this.ownCol.image.data as Uint8Array;
     for (let i = 0; i < SIZE * SIZE; i++) {
       o[i * 4] = Math.round(mine[i] * 255);
       o[i * 4 + 1] = Math.round(other[i] * 255);
+      o[i * 4 + 2] = Math.round(Math.min(1, seam[i]) * 255);
       o[i * 4 + 3] = 255;
       oc[i * 4] = Math.round(Math.min(1, fr[i]) * 255);
       oc[i * 4 + 1] = Math.round(Math.min(1, fg[i]) * 255);
@@ -522,7 +538,7 @@ diffuseColor.rgb *= 1.0 - 0.5 * pt.b;`)
 outgoingLight *= cloudShade(P);
 float land = smoothstep(-0.26, -0.16, H);
 // Граница владений: тонкая линия и мягкая кайма внутрь
-vec2 ownT = texture2D(uOwn, P / SIZE).rg;
+vec3 ownT = texture2D(uOwn, P / SIZE).rgb;
 float ow = max(fwidth(ownT.x), 1e-4);
 float od = (ownT.x - 0.5) / ow;
 float rim = 1.0 - smoothstep(0.8, 2.2, abs(od - 0.6));
@@ -532,6 +548,11 @@ float ew = max(fwidth(ownT.y), 1e-4);
 float orim = 1.0 - smoothstep(0.8, 2.2, abs((ownT.y - 0.5) / ew - 0.6));
 float ofill = (1.0 - smoothstep(0.5, 0.78, ownT.y)) * step(0.5, ownT.y);
 outgoingLight = mix(outgoingLight, ownerColorAt(P), (orim * 0.9 + ofill * 0.16) * land);
+// Стык двух чужих городов: тонкие линии по контурам маски стыка цветом владельца этой стороны
+float seamW = max(fwidth(ownT.b), 1e-4);
+float seamD = (ownT.b - 0.5) / seamW;
+float seamRim = 1.0 - smoothstep(0.8, 2.2, abs(seamD - 0.6));
+outgoingLight = mix(outgoingLight, ownerColorAt(P) * 1.1, seamRim * 0.9 * land);
 
 if (uFert > 0.0) {
   float f = texture2D(uKind, P / SIZE).b;
