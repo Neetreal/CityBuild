@@ -16,7 +16,7 @@ import { Icon } from './icons';
 function about(r: RoomInfo, mine: boolean) {
   const n = r.players.length;
   const where = r.town ? `${r.town}, год ${r.year}` : 'Город ещё не основан';
-  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}${r.bots ? ` · бот-городов: ${r.bots} (${r.level === 'easy' ? 'лёгкая' : 'средняя'})` : ''}`;
+  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}${r.bots ? ` · бот-городов: ${r.bots} (${r.level === 'easy' ? 'лёгкая' : r.level === 'hard' ? 'сложная' : 'средняя'})` : ''}`;
 }
 
 const SIZE_NAMES: Record<number, string> = { 72: 'Маленькая', 144: 'Средняя', 216: 'Большая' };
@@ -271,7 +271,7 @@ export function Menu() {
               <div class="sizes">
                 <button type="button" aria-pressed={level.value === 'easy'} disabled={busy} title="Боты играют спокойно: думают реже, строят по одному зданию и не поднимают ратушу выше второго уровня" onClick={() => (level.value = 'easy')}>Лёгкая</button>
                 <button type="button" aria-pressed={level.value === 'medium'} disabled={busy} title="Боты играют размеренно: строят, торгуют, исследуют" onClick={() => (level.value = 'medium')}>Средняя</button>
-                <button type="button" disabled title="Появится позже">Сложная</button>
+                <button type="button" aria-pressed={level.value === 'hard'} disabled={busy} title="Боты играют жёстко: думают вдвое чаще, строят шире, рано улучшают ратушу и захватывают землю" onClick={() => (level.value = 'hard')}>Сложная</button>
               </div>
             </div>
             <div class="field" title="Сколько людей может одновременно играть в этой комнате; боты места людей не занимают">

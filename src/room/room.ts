@@ -94,7 +94,7 @@ export class Room {
   constructor(readonly code: string, readonly world: World, opts?: RoomOpts) {
     if (!opts) return;
     this.cap = clampInt(opts.cap, 1, MAX_PLAYERS, MAX_PLAYERS);
-    this.level = opts.level === 'easy' ? 'easy' : 'medium';
+    this.level = opts.level === 'easy' || opts.level === 'hard' ? opts.level : 'medium';
     const n = clampInt(opts.bots, 0, MAX_PLAYERS, 0);
     if (n) this.spawnBots(n);
   }
@@ -134,9 +134,9 @@ export class Room {
     }
   }
 
-  /** Боты думают раз в 50 тиков. Если человек зашёл в бот-город управлять им самим — бот ждёт. */
+  /** Боты просыпаются раз в 25 тиков; свой ритм (лёгкий реже, сложный чаще) держит сам бот. Если человек зашёл в бот-город — бот ждёт. */
   thinkBots() {
-    const bucket = Math.floor(this.world.tick / 50);
+    const bucket = Math.floor(this.world.tick / 25);
     if (bucket <= this.botBeat) return;
     this.botBeat = bucket;
     for (const [id, bot] of this.botsCtl) {
