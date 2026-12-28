@@ -272,6 +272,11 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .window > header h2 { flex: 1; }
 .window > header .square .icon { color: var(--text); }
 .window-body { padding: 15px 18px 18px; overflow: auto; overscroll-behavior: contain; display: grid; gap: 13px; scrollbar-width: thin; align-content: start; }
+/* Полноэкранное окно (наука): на всю вкладку, шапка — поверх главной полоски */
+.window.full { position: fixed; inset: 0; width: auto; max-height: none; transform: none; border: none; border-radius: 0; box-shadow: none; z-index: 80; }
+.window.full > header { padding: 13px 14px 13px 22px; }
+.window.full > header h2 { font-size: 21px; }
+.window.full .window-body { flex: 1; min-height: 0; }
 .tech { display: grid; gap: 3px; padding: 9px 12px 10px; border-radius: 7px; background: var(--raise); }
 .tech > span { font-size: 15.5px; line-height: 1.25; color: #e2d2b4; }
 .tech small { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
