@@ -41,6 +41,8 @@ export function Menu() {
   const bots = useSignal(2);
   const level = useSignal<BotLevel>('medium');
   const seats = useSignal(6);
+  /** Расширенные настройки создания мира открываются отдельным окном справа. */
+  const worldOpen = useSignal(false);
   const setBots = (n: number) => {
     bots.value = n;
     if (n + seats.value > MAX_PLAYERS) seats.value = Math.max(1, MAX_PLAYERS - n);
@@ -147,10 +149,13 @@ export function Menu() {
   const waiting = invite && !boxes.length && (!missing || missing.wait);
   const others = towns.value.filter((t) => boxes.every((b) => b.room.code !== t.code));
   const create = () => go(() => createRoom(seed.value, mapSize.value, { bots: bots.value, level: level.value, cap: seats.value }));
+  /** Одной строкой под «Новым городом»: выбранные параметры видны и без открытого окна. */
+  const worldSummary = `${SIZE_NAMES[mapSize.value]} карта · ${bots.value ? `${bots.value} ${plural(bots.value, 'бот', 'бота', 'ботов')}` : 'без ботов'} · сложность: ${level.value === 'easy' ? 'лёгкая' : level.value === 'hard' ? 'сложная' : 'средняя'} · мест для игроков: ${seats.value}${seed.value.trim() ? ` · слово «${seed.value.trim()}»` : ''}`;
   /** Главная кнопка экрана — «Основать». Главная срабатывает и по Enter в поле имени. */
   const fresh = !invite && !boxes.length;
 
   return (
+    <>
     <main class="menu">
       <div class="menu-roof">
         <h1>CityBuild</h1>
@@ -239,55 +244,17 @@ export function Menu() {
         <div class="menu-cols">
           <section>
             <h2>Новый город</h2>
-            <div class="field">
-              <span>Размер карты</span>
-              <div class="sizes">
-                {MAP_SIZES.map((n) => (
-                  <button
-                    type="button"
-                    key={n}
-                    aria-pressed={mapSize.value === n}
-                    title={`${n}×${n} клеток, провинции ${PROV_S}×${PROV_S}, около ${Math.ceil(n / PROV_S) ** 2} провинций`}
-                    disabled={busy}
-                    onClick={() => (mapSize.value = n)}
-                  >
-                    {SIZE_NAMES[n]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div class="field" title="Боты сразу основывают свои города на хороших местах карты">
-              <span>Боты-соседи</span>
-              <div class="sizes">
-                {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
-                  <button type="button" key={n} aria-pressed={bots.value === n} disabled={busy} onClick={() => setBots(n)}>
-                    {n === 0 ? 'Нет' : n}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div class="field" title="Лёгкие боты думают реже, строят медленнее и не уходят дальше второй эпохи">
-              <span>Сложность ботов</span>
-              <div class="sizes">
-                <button type="button" aria-pressed={level.value === 'easy'} disabled={busy} title="Боты играют спокойно: думают реже, строят по одному зданию и не поднимают ратушу выше второго уровня" onClick={() => (level.value = 'easy')}>Лёгкая</button>
-                <button type="button" aria-pressed={level.value === 'medium'} disabled={busy} title="Боты играют размеренно: строят, торгуют, исследуют" onClick={() => (level.value = 'medium')}>Средняя</button>
-                <button type="button" aria-pressed={level.value === 'hard'} disabled={busy} title="Боты играют жёстко: думают вдвое чаще, строят шире, рано улучшают ратушу и захватывают землю" onClick={() => (level.value = 'hard')}>Сложная</button>
-              </div>
-            </div>
-            <div class="field" title="Сколько людей может одновременно играть в этой комнате; боты места людей не занимают">
-              <span>Игроков может подключиться</span>
-              <div class="sizes">
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                  <button type="button" key={n} aria-pressed={seats.value === n} disabled={busy} onClick={() => setSeats(n)}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label class="field" title="Одно и то же слово всегда даёт одну и ту же карту">
-              <span>Слово для карты</span>
-              <input value={seed.value} maxLength={32} placeholder="случайное" onInput={(e) => (seed.value = e.currentTarget.value)} onKeyDown={enterOn(() => !busy && create())} />
-            </label>
+            <p class="dim world-summary">{worldSummary}</p>
+            <button
+              type="button"
+              class="btn"
+              aria-expanded={worldOpen.value}
+              aria-controls="world-settings"
+              disabled={busy}
+              onClick={() => (worldOpen.value = !worldOpen.value)}
+            >
+              Расширенные настройки мира
+            </button>
             <button type={fresh ? 'submit' : 'button'} class={fresh ? 'btn main big' : 'btn big'} disabled={busy} onClick={fresh ? undefined : create}>
               {busy && !boxes.length ? 'Подключаемся…' : 'Основать'}
             </button>
@@ -323,6 +290,74 @@ export function Menu() {
         )}
       </form>
     </main>
+    {worldOpen.value && (
+      <aside
+        class="world-settings"
+        id="world-settings"
+        aria-labelledby="world-settings-title"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') worldOpen.value = false;
+        }}
+      >
+        <div class="world-settings-head">
+          <h2 id="world-settings-title">Создание мира</h2>
+          <button type="button" class="square" aria-label="Закрыть расширенные настройки мира" onClick={() => (worldOpen.value = false)}>
+            <Icon n="close" size={18} />
+          </button>
+        </div>
+        <p class="dim">Размер карты, боты-соседи и другие параметры нового города.</p>
+        <div class="field">
+          <span>Размер карты</span>
+          <div class="sizes">
+            {MAP_SIZES.map((n) => (
+              <button
+                type="button"
+                key={n}
+                aria-pressed={mapSize.value === n}
+                title={`${n}×${n} клеток, провинции ${PROV_S}×${PROV_S}, около ${Math.ceil(n / PROV_S) ** 2} провинций`}
+                disabled={busy}
+                onClick={() => (mapSize.value = n)}
+              >
+                {SIZE_NAMES[n]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="field" title="Боты сразу основывают свои города на хороших местах карты">
+          <span>Боты-соседи</span>
+          <div class="sizes">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+              <button type="button" key={n} aria-pressed={bots.value === n} disabled={busy} onClick={() => setBots(n)}>
+                {n === 0 ? 'Нет' : n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="field" title="Лёгкие боты думают реже, строят медленнее и не уходят дальше второй эпохи">
+          <span>Сложность ботов</span>
+          <div class="sizes">
+            <button type="button" aria-pressed={level.value === 'easy'} disabled={busy} title="Боты играют спокойно: думают реже, строят по одному зданию и не поднимают ратушу выше второго уровня" onClick={() => (level.value = 'easy')}>Лёгкая</button>
+            <button type="button" aria-pressed={level.value === 'medium'} disabled={busy} title="Боты играют размеренно: строят, торгуют, исследуют" onClick={() => (level.value = 'medium')}>Средняя</button>
+            <button type="button" aria-pressed={level.value === 'hard'} disabled={busy} title="Боты играют жёстко: думают вдвое чаще, строят шире, рано улучшают ратушу и захватывают землю" onClick={() => (level.value = 'hard')}>Сложная</button>
+          </div>
+        </div>
+        <div class="field" title="Сколько людей может одновременно играть в этой комнате; боты места людей не занимают">
+          <span>Игроков может подключиться</span>
+          <div class="sizes">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <button type="button" key={n} aria-pressed={seats.value === n} disabled={busy} onClick={() => setSeats(n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label class="field" title="Одно и то же слово всегда даёт одну и ту же карту">
+          <span>Слово для карты</span>
+          <input value={seed.value} maxLength={32} placeholder="случайное" onInput={(e) => (seed.value = e.currentTarget.value)} onKeyDown={enterOn(() => !busy && create())} />
+        </label>
+      </aside>
+    )}
+    </>
   );
 }
 
