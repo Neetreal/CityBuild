@@ -39,8 +39,8 @@ export function send(m: ClientMsg) {
 
 export const command = (c: Command) => send({ k: 'cmd', c });
 
-export function createRoom(seed: string, size: number) {
-  wanted = { k: 'create', seed, size };
+export function createRoom(seed: string, size: number, opts: { bots: number; level: 'medium'; cap: number }) {
+  wanted = { k: 'create', seed, size, ...opts };
   open();
 }
 
@@ -82,7 +82,7 @@ function open() {
     open: (fresh = false) => {
       if (w !== wire || !wanted) return;
       const me = hello(fresh && S.room.value === '');
-      send(wanted.k === 'create' ? { k: 'create', seed: wanted.seed, size: wanted.size, ...me } : { k: 'join', room: wanted.room, ...me });
+      send(wanted.k === 'create' ? { k: 'create', seed: wanted.seed, size: wanted.size, bots: wanted.bots, level: wanted.level, cap: wanted.cap, ...me } : { k: 'join', room: wanted.room, ...me });
     },
     text: (t) => {
       if (w === wire) receive(JSON.parse(t) as ServerMsg);
@@ -116,6 +116,7 @@ function receive(m: ServerMsg) {
       // Свои города браузер помнит и так, а этот без кода потом не найти
       if (S.place.value !== 'here') S.memory.set('last', m.room);
       S.me.value = m.you;
+      S.capPlayers.value = m.cap ?? 8;
       S.room.value = m.room;
       S.speed.value = m.speed;
       S.players.value = m.players;

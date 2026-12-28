@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isCode, newCode } from '../room/code';
-import { Room, type RoomFile } from '../room/room';
+import { Room, type RoomFile, type RoomOpts } from '../room/room';
 import { World } from '../sim/world';
 
 const DIR = resolve(process.env.DATA_DIR ?? 'data', 'rooms');
@@ -14,13 +14,13 @@ const rooms = new Map<string, Room>();
 
 const fileOf = (code: string) => join(DIR, `${code}.json`);
 
-export function createRoom(seed: string, size?: number): Room | null {
+export function createRoom(seed: string, size?: number, opts?: RoomOpts): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code = '';
   do {
     code = newCode();
   } while (rooms.has(code) || existsSync(fileOf(code)));
-  const room = new Room(code, new World(seed, { size }));
+  const room = new Room(code, new World(seed, { size }), opts);
   rooms.set(code, room);
   return room;
 }
