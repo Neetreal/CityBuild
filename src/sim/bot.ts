@@ -8,7 +8,8 @@ import type { BotLevel } from '../shared/protocol';
 import { TECH, canResearch, eraOf, type TechId } from '../shared/tech';
 import { run, ownedProvinces } from './commands';
 import { step } from './towns';
-import { avail, bedsOf, foodTotal, type Town, World } from './world';
+import { TICKS_PER_YEAR } from '../shared/config';
+import { avail, bedsOf, foodTotal, relOf, type Town, World } from './world';
 
 const ORDER: TechId[] = [
   'farming', 'forestry', 'charcoal', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'gardens',
@@ -69,6 +70,51 @@ export class Bot {
     return !!best && run(w, t, { k: 'build', b: kind, x: best[0], y: best[1], r: 0 }, 'Бот') === null;
   }
 
+  /** Политика: отвечает на чужие предложения по характеру сложности, раз в год — со своими. */
+  private diplo() {
+    const { w, t } = this;
+    const popOf = (id: number) => [...w.citizensOf(id)].length;
+    const mine = popOf(t.id);
+    for (const o of [...t.offers]) {
+      const from = w.towns.get(o.from);
+      if (!from) continue;
+      const theirs = popOf(from.id);
+      let yes = false;
+      if (o.kind === 'friend') yes = this.easy || theirs >= mine * (this.hard ? 0.5 : 0.35);
+      if (o.kind === 'ally') {
+        const allies = Object.values(t.rel).filter((r) => r === 'ally').length;
+        yes = (this.easy || theirs >= mine * (this.hard ? 0.8 : 0.6)) && from.rep >= (this.hard ? -10 : -20) && allies < 3;
+      }
+      if (o.kind === 'truce') yes = this.easy || theirs >= mine;
+      if (o.kind === 'province') {
+        const cost = claimCost(ownedProvinces(w, t)) + (this.easy ? 40 : this.hard ? 220 : 120) - (relOf(t, from.id) === 'ally' ? 80 : 0);
+        yes = (o.price ?? 0) >= cost;
+      }
+      run(w, t, { k: 'diplo', to: from.id, act: yes ? 'accept' : 'reject', offer: o.id }, 'Бот');
+    }
+    // Свои инициативы — в начале года, не чаще
+    if (w.tick % TICKS_PER_YEAR >= this.interval) return;
+    const hall = w.buildings.get(t.hall)!;
+    const others = [...w.towns.values()]
+      .filter((o) => o.id !== t.id)
+      .sort((a, b) => {
+        const ha = w.buildings.get(a.hall)!;
+        const hb = w.buildings.get(b.hall)!;
+        return Math.hypot(ha.x - hall.x, ha.y - hall.y) - Math.hypot(hb.x - hall.x, hb.y - hall.y);
+      });
+    const o = others[0];
+    if (!o) return;
+    if (t.offers.some((x) => x.from === o.id) || o.offers.some((x) => x.from === t.id)) return;
+    const rel = relOf(t, o.id);
+    const theirs = popOf(o.id);
+    if (rel === 'neutral') {
+      if (this.hard && theirs >= mine * 0.7) run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'ally' }, 'Бот');
+      else if (this.easy || theirs >= mine * 0.4) run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'friend' }, 'Бот');
+      return;
+    }
+    if (rel === 'friend' && !this.easy && t.gold > 400) run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'ally' }, 'Бот');
+  }
+
   think() {
     const { w, t } = this;
     // Ритм — по мировому тику, а не по состоянию бота: после загрузки мир идёт точно так же
@@ -80,6 +126,7 @@ export class Bot {
       );
       if (next) run(w, t, { k: 'research', id: next }, 'Бот');
     }
+    this.diplo();
     const hall = w.buildings.get(t.hall)!;
     const pop = [...w.citizensOf(t.id)].length;
     const sites = [...w.buildingsOf(t.id)].filter((b) => !b.done).length;

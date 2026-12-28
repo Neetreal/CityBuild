@@ -2,11 +2,12 @@
 import { way } from '#way';
 import { useSignal } from '@preact/signals';
 import { Fragment, type ComponentChildren, type Ref } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
-import { BUILDINGS } from '../../shared/buildings';
-import { SPEEDS, TICKS_PER_YEAR, seasonOf } from '../../shared/config';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { BUILDINGS, footprint } from '../../shared/buildings';
+import { SPEEDS, TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf } from '../../shared/config';
+import { claimCost } from '../../shared/placement';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
-import type { TownView } from '../../shared/protocol';
+import type { DiploOffer, RelState, TownView } from '../../shared/protocol';
 import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
 import { BRANCHES, ERAS, HALL_FOR_ERA, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
 import { plural } from '../../shared/text';
@@ -77,6 +78,7 @@ export function Panel() {
     case 'trade': return <Trade t={t} />;
     case 'stock': return <StockList t={t} />;
     case 'town': return <TownSheet t={t} />;
+    case 'relations': return <Relations t={t} />;
   }
 }
 
@@ -502,6 +504,126 @@ function TownSheet({ t }: { t: TownView }) {
         <button class="btn thin" onClick={() => (S.badges.value = !S.badges.value)}>{S.badges.value ? 'Включены' : 'Выключены'}</button>
       </div>
     </Window>
+  );
+}
+
+/** Человеческие названия отношений между городами. */
+const REL_NAMES: Record<RelState, string> = { neutral: 'Нейтралитет', friend: 'Дружба', ally: 'Союз', truce: 'Перемирие' };
+
+/** Земля одной строкой для выкупа: размер и плодородие. */
+function provLabel(id: number) {
+  const p = S.game.now?.map.provinces[id];
+  if (!p) return 'землю';
+  const soil = p.fertility >= 0.72 ? 'плодородная' : p.fertility >= 0.55 ? 'хорошая' : p.fertility >= 0.4 ? 'средняя' : 'бедная';
+  return `землю (${p.land} клеток, ${soil})`;
+}
+
+function offerText(o: DiploOffer, towns: Map<number, TownView>) {
+  const other = towns.get(o.kind === 'province' ? o.to : o.from)?.name;
+  if (o.kind === 'province') return `Выкуп: ${o.price} монет за ${provLabel(o.prov ?? -1)}`;
+  return o.kind === 'friend' ? `Предложение дружбы городу ${other ?? ''}` : o.kind === 'ally' ? `Предложение союза городу ${other ?? ''}` : `Предложение перемирия городу ${other ?? ''}`;
+}
+
+/** Окно «Отношения»: свои предложения, входящие и список городов с договорами. */
+function Relations({ t }: { t: TownView }) {
+  const g = S.game.now;
+  const towns = g ? new Map(g.towns) : new Map<number, TownView>();
+  const others = [...towns.values()].filter((o) => o.id !== t.id);
+  return (
+    <Window title="Отношения" icon="link" onClose={close}>
+      <p class="lead">Друзья и союзники пускают ваши дороги через свою землю и ведут караваны через свои торговые посты. Предложение живёт один сезон; перемирие — год.</p>
+      {t.offersIn.length > 0 && (
+        <>
+          <h3>Входящие предложения</h3>
+          {t.offersIn.map((o) => (
+            <div class="rel-row" key={o.id}>
+              <p>
+                <b>{towns.get(o.from)?.name ?? 'Город'}</b>{' '}
+                {o.kind === 'province' ? `хочет выкупить вашу ${provLabel(o.prov ?? -1)} за ${o.price} монет` : o.kind === 'friend' ? 'предлагает дружбу' : o.kind === 'ally' ? 'предлагает союз' : 'предлагает перемирие на год'}
+              </p>
+              <div class="rel-actions">
+                <button class="btn main thin" onClick={() => command({ k: 'diplo', to: o.from, act: 'accept', offer: o.id })}>Принять</button>
+                <button class="btn thin" onClick={() => command({ k: 'diplo', to: o.from, act: 'reject', offer: o.id })}>Отклонить</button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+      {t.offersOut.length > 0 && (
+        <>
+          <h3>Ваши предложения</h3>
+          {t.offersOut.map((o) => (
+            <div class="rel-row" key={o.id}>
+              <p>{offerText(o, towns)}</p>
+              <div class="rel-actions">
+                <button class="btn thin" onClick={() => command({ k: 'diplo', to: o.to, act: 'cancel', offer: o.id })}>Отозвать</button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+      <h3>Города</h3>
+      {others.length ? others.map((o) => <RelRow key={o.id} t={t} o={o} />) : <p class="dim">Пока вы здесь единственный город. Соседи появятся, когда кто-то ещё обоснуется на карте.</p>}
+    </Window>
+  );
+}
+
+/** Строка одного города: состояние отношений, действия и выкуп граничащей земли. */
+function RelRow({ t, o }: { t: TownView; o: TownView }) {
+  const rel: RelState = t.rel[o.id] ?? 'neutral';
+  const g = S.game.now;
+  const owners = S.players.value.filter((p) => p.towns.includes(o.id)).map((p) => `${p.name}${p.bot ? ' (бот)' : ''}`).join(', ');
+  // Кандидаты на выкуп: чужая свободная земля, граничащая с нашей
+  const candidates = useMemo(() => {
+    if (!g) return [];
+    const hall = [...g.buildings.values()].find((b) => b.k === 'townhall' && b.t === o.id);
+    const hallProv = hall ? g.map.province[g.map.size * (hall.y + 2) + (hall.x + 2)] : -1;
+    const built = new Set<number>();
+    for (const b of g.buildings.values()) {
+      const [bw, bh] = footprint(b.k, b.r);
+      for (let y = b.y; y < b.y + bh; y++) for (let x = b.x; x < b.x + bw; x++) built.add(g.map.province[y * g.map.size + x]);
+    }
+    return g.map.provinces.filter((p) => g.provOwner[p.id] === o.id && p.id !== hallProv && !built.has(p.id) && p.near.some((n) => g.provOwner[n] === t.id));
+  }, [g, o.id, t.id]);
+  const prov = useSignal(-1);
+  const price = useSignal(claimCost(t.provinces) + 200);
+  const chosen = candidates.some((p) => p.id === prov.value) ? prov.value : (candidates[0]?.id ?? -1);
+  const truceLeft = Math.ceil(((t.truceUntil[o.id] ?? 0) - S.tick.value) / TICKS_PER_SEASON);
+  const propose = (kind: 'friend' | 'ally' | 'truce') => command({ k: 'diplo', to: o.id, act: 'propose', kind });
+  return (
+    <div class="rel-row">
+      <div class="rel-head">
+        <i class="flag" style={`--c:${o.color}`} />
+        <b>{o.name}</b>
+        <span class={`rel-badge rel-${rel}`}>{REL_NAMES[rel]}{rel === 'truce' && truceLeft > 0 ? ` · ~${truceLeft} ${plural(truceLeft, 'сезон', 'сезона', 'сезонов')}` : ''}</span>
+      </div>
+      <p class="dim">{o.pop} {plural(o.pop, 'житель', 'жителя', 'жителей')} · {o.provinces} {plural(o.provinces, 'провинция', 'провинции', 'провинций')}{owners ? ` · ${owners}` : ''}</p>
+      <div class="rel-actions">
+        {rel === 'neutral' && (
+          <>
+            <button class="btn thin" onClick={() => propose('friend')}>Предложить дружбу</button>
+            <button class="btn thin" onClick={() => propose('ally')}>Предложить союз</button>
+            <button class="btn thin" onClick={() => propose('truce')}>Перемирие на год</button>
+          </>
+        )}
+        {rel === 'friend' && (
+          <>
+            <button class="btn thin" onClick={() => propose('ally')}>Предложить союз</button>
+            <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'break' })}>Разорвать дружбу</button>
+          </>
+        )}
+        {rel === 'ally' && <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'break' })}>Разорвать союз</button>}
+        {rel === 'neutral' && candidates.length > 0 && (
+          <>
+            <select class="rel-prov" aria-label={`Земля города ${o.name}`} value={chosen} onChange={(e) => (prov.value = Number(e.currentTarget.value))}>
+              {candidates.map((p) => <option key={p.id} value={p.id}>{provLabel(p.id)}</option>)}
+            </select>
+            <input class="rel-price" type="number" min={1} value={price.value} aria-label="Цена выкупа, монет" onInput={(e) => (price.value = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)))} />
+            <button class="btn thin" disabled={chosen < 0 || price.value < 1} onClick={() => command({ k: 'diplo', to: o.id, act: 'propose', kind: 'province', prov: chosen, price: price.value })}>Купить землю</button>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

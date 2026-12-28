@@ -70,6 +70,9 @@ export function townView(w: World, t: Town): TownView {
     variety: t.variety, toolCover: Math.round(t.toolCover * 100) / 100, tradeLeft: tradeLeft(w, t),
     provinces: ownedProvinces(w, t), quest: t.quest, questNow: questProgress(w, t),
     made: trim(t.made), used: trim(t.used), madePrev: trim(t.madePrev), usedPrev: trim(t.usedPrev),
+    rel: { ...(t.rel ?? {}) }, truceUntil: { ...(t.truceUntil ?? {}) },
+    offersIn: (t.offers ?? []).filter((o) => o.until > w.tick).map((o) => ({ ...o })),
+    offersOut: [...w.towns.values()].flatMap((o) => (o.offers ?? []).filter((x) => x.from === t.id && x.until > w.tick).map((x) => ({ ...x }))),
   };
 }
 

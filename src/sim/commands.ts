@@ -1,5 +1,5 @@
 // Команды игроков. Клиенту не доверяем: каждая проверяется здесь.
-import { SIZE, setSize } from '../shared/config';
+import { SIZE, TICKS_PER_SEASON, TICKS_PER_YEAR, setSize } from '../shared/config';
 import { BRIDGE_COST, BUILDINGS, HALL_MAX, HALL_UPGRADES, MOVE_COST, Obj, ROAD_COST, isTree, type Kind } from '../shared/buildings';
 import { deal } from '../shared/market';
 import { claimCost, claimError, idx, inside, ownerAt, placementError, roadError } from '../shared/placement';
@@ -8,12 +8,144 @@ import { RES, RESOURCES, RES_GEN, type Res } from '../shared/resources';
 import { ERAS, HALL_FOR_ERA, TECH, canResearch, eraOf } from '../shared/tech';
 import { isWater } from '../shared/worldgen';
 import { finishResearch, moveBuilding, razeBuilding, startBuilding } from './towns';
-import { avail, storageCap, tradeLeft, type Town, type World } from './world';
+import { avail, relOf, setRel, storageCap, tradeLeft, type Town, type World } from './world';
 
 const int = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
 const isRes = (r: unknown): r is Res => typeof r === 'string' && (RES as readonly string[]).includes(r);
 
 export const ownedProvinces = (w: World, t: Town) => w.provOwner.filter((o) => o === t.id).length;
+
+const OFFER_TEXT: Record<string, string> = {
+  friend: 'предложение дружбы',
+  ally: 'предложение союза',
+  truce: 'предложение перемирия на год',
+};
+
+/** Убирает все предложения между двумя городами с обоих списков. */
+function purgeOffers(w: World, a: number, b: number) {
+  for (const t of [w.towns.get(a), w.towns.get(b)]) {
+    if (t) t.offers = t.offers.filter((o) => !((o.from === a && o.to === b) || (o.from === b && o.to === a)));
+    if (t) t.offers = t.offers.filter((o) => o.until > w.tick);
+  }
+}
+
+/** Граничит ли провинция с землёй города. */
+const borders = (w: World, prov: number, townId: number) => w.map.provinces[prov]?.near.some((n) => w.provOwner[n] === townId) ?? false;
+
+/** Провинцию можно продать, только если на ней ничего не стоит: здания остаются за продавцом. */
+const provinceFree = (w: World, prov: number) => ![...w.buildings.values()].some((b) => w.footTiles(b).some((i) => w.map.province[i] === prov));
+
+/** Земля под собственной ратушей — не товар. */
+const hallProvinceOf = (w: World, townId: number) => {
+  const t = w.towns.get(townId);
+  const hall = t && w.buildings.get(t.hall);
+  return hall ? w.map.province[idx(hall.x + 2, hall.y + 2)] : -1;
+};
+
+/** Политика между городами: предложения и решения по ним. */
+function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: string): string | null {
+  const other = int(cmd.to) ? w.towns.get(cmd.to) : undefined;
+  if (!other || other.id === t.id) return 'Нет такого города';
+  const rel = relOf(t, other.id);
+  const hallOf = (town: Town) => w.buildings.get(town.hall);
+  switch (cmd.act) {
+    case 'propose': {
+      const kind = cmd.kind;
+      if (kind !== 'friend' && kind !== 'ally' && kind !== 'truce' && kind !== 'province') return 'Неверное предложение';
+      if (other.offers.some((o) => o.from === t.id && o.kind === kind)) return 'Такое предложение уже отправлено';
+      let provObj: { x: number; y: number } | undefined;
+      if (kind === 'friend' && rel !== 'neutral') return rel === 'truce' ? 'Сначала дождёмся конца перемирия' : 'Отношения уже оформлены';
+      if (kind === 'ally' && (rel === 'ally' || rel === 'truce')) return rel === 'ally' ? 'Уже союзники' : 'Сначала дождёмся конца перемирия';
+      if (kind === 'truce' && rel !== 'neutral') return 'Перемирие нужно только при нейтралитете — у нас и так договор';
+      if (kind === 'province') {
+        if (!int(cmd.prov) || !w.map.provinces[cmd.prov]) return 'Нет такой провинции';
+        if (!int(cmd.price) || cmd.price < 1 || cmd.price > 1_000_000) return 'Неверная цена';
+        if (w.provOwner[cmd.prov] !== other.id) return 'Эта провинция не принадлежит городу';
+        if (hallProvinceOf(w, other.id) === cmd.prov) return 'Нельзя купить землю под ратушей';
+        if (!provinceFree(w, cmd.prov)) return 'Сначала уберите постройки с этой земли';
+        if (!borders(w, cmd.prov, t.id)) return 'Провинция не граничит с вашей землёй';
+        provObj = w.map.provinces[cmd.prov];
+      }
+      const offer = {
+        id: w.nextId++, from: t.id, to: other.id, kind,
+        ...(kind === 'province' ? { prov: cmd.prov, price: cmd.price } : {}),
+        until: w.tick + TICKS_PER_SEASON,
+      };
+      other.offers.push(offer);
+      w.log(other, 'info', `${who} (${t.name}): ${kind === 'province' ? `предлагает ${cmd.price} монет за вашу провинцию` : OFFER_TEXT[kind]}`, provObj ?? hallOf(t));
+      return null;
+    }
+    case 'accept':
+    case 'reject': {
+      const offer = int(cmd.offer) ? t.offers.find((o) => o.id === cmd.offer && o.from === other.id) : undefined;
+      if (!offer) return 'Нет такого предложения';
+      if (offer.until <= w.tick) {
+        t.offers = t.offers.filter((o) => o.id !== offer.id);
+        return 'Предложение устарело';
+      }
+      if (cmd.act === 'reject') {
+        t.offers = t.offers.filter((o) => o.id !== offer.id);
+        w.log(other, 'info', `${who} (${t.name}): отклонил ${offer.kind === 'province' ? 'предложение о выкупе провинции' : OFFER_TEXT[offer.kind]}`, hallOf(t));
+        return null;
+      }
+      const what = offer.kind === 'province' ? 'выкуп провинции' : OFFER_TEXT[offer.kind];
+      if (offer.kind === 'friend' && rel !== 'neutral') { purgeOffers(w, t.id, other.id); return 'Отношения уже оформлены'; }
+      if (offer.kind === 'ally' && rel === 'ally') { purgeOffers(w, t.id, other.id); return 'Уже союзники'; }
+      if (offer.kind === 'truce' && rel !== 'neutral') { purgeOffers(w, t.id, other.id); return 'Перемирие уже не нужно — отношения оформлены'; }
+      if (offer.kind === 'province') {
+        // Предложил покупатель (other), принимает продавец (t) — деньги текут от покупателя к продавцу
+        const p = offer.prov!;
+        if (w.provOwner[p] !== t.id) { purgeOffers(w, t.id, other.id); return 'Провинция уже не принадлежит городу'; }
+        if (hallProvinceOf(w, t.id) === p || !provinceFree(w, p)) { purgeOffers(w, t.id, other.id); return 'Эту землю уже нельзя продать'; }
+        if (!borders(w, p, other.id)) return 'Провинция больше не граничит с землёй покупателя';
+        if (other.gold < offer.price!) return `У покупателя не хватает: нужно ${offer.price} монет`;
+        other.gold -= offer.price!;
+        t.gold += offer.price!;
+        other.claimed++;
+        w.provOwner[p] = other.id;
+        w.ch.provinces = true;
+        purgeOffers(w, t.id, other.id);
+        w.log(other, 'good', `Провинция выкуплена у города ${t.name} за ${offer.price} монет`, w.map.provinces[p]);
+        w.log(t, 'info', `Город ${other.name} выкупил вашу провинцию за ${offer.price} монет`, w.map.provinces[p]);
+        return null;
+      }
+      if (offer.kind === 'friend') setRel(t, other, 'friend');
+      if (offer.kind === 'ally') {
+        setRel(t, other, 'ally');
+        delete t.truceUntil[other.id];
+        delete other.truceUntil[t.id];
+      }
+      if (offer.kind === 'truce') {
+        setRel(t, other, 'truce');
+        const until = w.tick + TICKS_PER_YEAR;
+        t.truceUntil[other.id] = until;
+        other.truceUntil[t.id] = until;
+      }
+      purgeOffers(w, t.id, other.id);
+      w.log(t, 'good', `${who}: принято — ${what} с городом ${other.name}`, hallOf(other));
+      w.log(other, 'good', `Город ${t.name} принял: ${what}`, hallOf(t));
+      return null;
+    }
+    case 'cancel': {
+      const offer = int(cmd.offer) ? other.offers.find((o) => o.id === cmd.offer && o.from === t.id) : undefined;
+      if (!offer) return 'Нет такого предложения';
+      other.offers = other.offers.filter((o) => o.id !== offer.id);
+      w.log(other, 'info', `${t.name} отозвал своё предложение`, hallOf(t));
+      return null;
+    }
+    case 'break': {
+      if (rel === 'neutral') return 'Отношений нет — рвать нечего';
+      if (rel === 'truce') return 'Перемирие нельзя нарушить досрочно';
+      const was = rel === 'ally' ? 'союз' : 'дружбу';
+      setRel(t, other, 'neutral');
+      purgeOffers(w, t.id, other.id);
+      t.rep -= rel === 'ally' ? 12 : 4;
+      w.log(t, 'info', `${who}: разорван ${was} с городом ${other.name}`, hallOf(other));
+      w.log(other, 'bad', `Город ${t.name} разорвал ${was} с вами`, hallOf(t));
+      return null;
+    }
+  }
+}
 
 /** Выполняет команду от имени города. Возвращает причину отказа или null. */
 export function run(w: World, t: Town, cmd: Command, who: string): string | null {
@@ -58,9 +190,11 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       let last: string | null = null;
       let placed = 0;
       let bridge = false;
+      // Дорогу можно вести через землю друзей и союзников
+      const allow = new Set(Object.entries(t.rel).filter(([, r]) => r === 'friend' || r === 'ally').map(([id]) => Number(id)));
       for (const i of cmd.tiles) {
         if (!int(i) || i < 0 || i >= SIZE * SIZE) continue;
-        const err = roadError(w, i, t.id);
+        const err = roadError(w, i, t.id, allow);
         if (err) {
           last = err;
           continue;
@@ -220,6 +354,8 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       w.log(t, 'good', `Город переименован: теперь он — ${name}`);
       return null;
     }
+    case 'diplo':
+      return diplo(w, t, cmd, who);
     case 'found':
       return 'Город уже основан';
   }

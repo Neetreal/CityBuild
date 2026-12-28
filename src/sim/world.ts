@@ -3,7 +3,7 @@ import { AGE_PER_YEAR, TICKS_PER_YEAR } from '../shared/config';
 import { BUILDINGS, HALL_CAP_STEP, HOUSE_LEVELS, doorTile, footprint, type Kind } from '../shared/buildings';
 import { labelRegions } from '../shared/motion';
 import { idx, type Grid } from '../shared/placement';
-import type { Act, Crop, LogEntry, MoveView, Status, Way } from '../shared/protocol';
+import type { Act, Crop, DiploOffer, LogEntry, MoveView, RelState, Status, Way } from '../shared/protocol';
 import { FOODS, RES, emptyRes, type Res, type ResMap } from '../shared/resources';
 import { Rng, hashString } from '../shared/rng';
 import type { TechId } from '../shared/tech';
@@ -129,6 +129,14 @@ export interface Town {
   warned: Record<string, number>;
   /** Брони на складе, не сохраняются. */
   rsv: ResMap;
+  /** Отношения с другими городами: номер города → состояние, нейтралитет не хранится. */
+  rel: Partial<Record<number, RelState>>;
+  /** До какого тика действует перемирие с городом. */
+  truceUntil: Partial<Record<number, number>>;
+  /** Входящие дипломатические предложения. */
+  offers: DiploOffer[];
+  /** Репутация: разрывы договоров её роняют, будущие партнёры это помнят. */
+  rep: number;
 }
 
 /** Что изменилось с прошлой отправки клиентам. */
@@ -288,11 +296,28 @@ export const newTown = (id: number, name: string, color: string, tick: number): 
   minFree: 2, traded: 0, tradedTotal: 0, claimed: 0, quest: 0, rank: 0, toolCover: 1, toolNeed: 0, toolDebt: 0,
   happy: 60, parts: { food: 50, home: 50, heat: 100, fun: 60 }, variety: 0,
   made: {}, used: {}, madePrev: {}, usedPrev: {}, madeTotal: {}, warned: {}, rsv: {},
+  rel: {}, truceUntil: {}, offers: [], rep: 0,
 });
 
 export const add = (m: ResMap, r: Res, n: number) => {
   m[r] = (m[r] ?? 0) + n;
 };
+
+/** Отношения города с другим; отсутствующее — нейтралитет. */
+export const relOf = (a: Town, other: number): RelState => a.rel[other] ?? 'neutral';
+
+/** Ставит отношения симметрично с обеих сторон. */
+export function setRel(a: Town, b: Town, rel: RelState) {
+  if (rel === 'neutral') {
+    delete a.rel[b.id];
+    delete b.rel[a.id];
+    delete a.truceUntil[b.id];
+    delete b.truceUntil[a.id];
+  } else {
+    a.rel[b.id] = rel;
+    b.rel[a.id] = rel;
+  }
+}
 
 /** Свободно на складе с учётом брони. */
 export const avail = (t: Town, r: Res) => Math.floor(t.res[r] - (t.rsv[r] ?? 0));
@@ -315,5 +340,11 @@ export const bedsOf = (b: Building) => (b.kind === 'house' && b.done ? HOUSE_LEV
 export function tradeLeft(w: World, t: Town): number {
   let staff = 0;
   for (const b of w.buildingsOf(t.id)) if (b.kind === 'tradepost' && b.done) staff += b.staff.length;
+  // Друзья и союзники ведут караваны через свои торговые посты — вдвое скромнее своих
+  for (const o of w.towns.values()) {
+    const r = relOf(t, o.id);
+    if (r !== 'friend' && r !== 'ally') continue;
+    for (const b of w.buildingsOf(o.id)) if (b.kind === 'tradepost' && b.done) staff += b.staff.length / 2;
+  }
   return Math.max(0, staff * 60 - t.traded);
 }

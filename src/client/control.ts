@@ -268,6 +268,7 @@ export class Control {
       case 'KeyX': return S.setTool({ k: 'raze' });
       case 'KeyN': return void (S.panel.value = S.panel.value === 'science' ? null : 'science');
       case 'KeyT': return void (S.panel.value = S.panel.value === 'trade' ? null : 'trade');
+      case 'KeyV': return void (S.panel.value = S.panel.value === 'relations' ? null : 'relations');
       case 'KeyB': {
         S.setTool({ k: 'look' });
         S.shelf.value = S.shelf.value ? null : 'town';
@@ -536,9 +537,10 @@ export class Control {
         let cost = 0;
         let ok = 0;
         let why = '';
+        const allow = new Set(Object.entries(S.town.value?.rel ?? {}).filter(([, r]) => r === 'friend' || r === 'ally').map(([id]) => Number(id)));
         for (const i of roadLine(from.x, from.y, to.x, to.y)) {
           if (g.road[i]) continue;
-          const err = roadError(g, i, S.town.value?.id ?? 0);
+          const err = roadError(g, i, S.town.value?.id ?? 0, allow);
           plan.set(i, err ? Plan.bad : Plan.ok);
           if (err) why = err;
           else {

@@ -10,6 +10,7 @@ const town = (patch: Partial<TownView>): TownView => ({
   minFree: 0, beds: 12, homeless: 0, happy: 50, parts: { food: 0, home: 0, heat: 0, fun: 0 },
   variety: 0, toolCover: 1, tradeLeft: 0, provinces: 1, quest: 0, questNow: 0,
   made: emptyRes(), used: emptyRes(), madePrev: emptyRes(), usedPrev: emptyRes(),
+  rel: {}, truceUntil: {}, offersIn: [], offersOut: [],
   ...patch,
 });
 

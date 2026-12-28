@@ -301,6 +301,17 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .branch-cell::before { content: ''; position: absolute; left: -18px; top: 27px; width: 18px; border-top: 2px solid rgba(214, 191, 148, 0.3); }
 .branch-cell > * { position: relative; z-index: 1; }
 /* Панорамирование: когда дерево не влезает в масштаб — тащим содержимое мышкой/пальцем */
+/* Отношения между городами */
+.rel-row { display: grid; gap: 8px; padding: 12px 14px; border-radius: 8px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); }
+.rel-head { display: flex; align-items: center; gap: 9px; }
+.rel-head b { font-size: 17.5px; flex: 1; }
+.rel-badge { font-size: 14px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: var(--well); color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); }
+.rel-badge.rel-friend { color: #9ccb6b; }
+.rel-badge.rel-ally { background: var(--gold); color: #2a1709; box-shadow: none; }
+.rel-badge.rel-truce { color: #a9d3f2; }
+.rel-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.rel-prov { max-width: 240px; height: 34px; }
+.rel-price { width: 92px; height: 34px; }
 .window-body.pannable { cursor: grab; }
 .window-body.panning { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 
