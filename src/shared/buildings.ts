@@ -69,7 +69,7 @@ export const HALL_CAP_STEP = 100;
  */
 export const HALL_UPGRADES: { era: 0 | 1 | 2; gold: number; cost: ResMap }[] = [
   { era: 0, gold: 120, cost: { wood: 100, stone: 60, clay: 40 } },
-  { era: 1, gold: 250, cost: { iron: 40, tools: 20, stone: 60 } },
+  { era: 1, gold: 250, cost: { ore: 40, tools: 20, stone: 60 } },
   { era: 2, gold: 500, cost: { pottery: 60, ale: 40, tools: 30 } },
 ];
 
