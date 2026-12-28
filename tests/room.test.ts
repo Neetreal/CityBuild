@@ -4,6 +4,14 @@ import { Room, type Conn, type Player } from '../src/room/room';
 import { hallProvince, hallSite, idx, inside, placementError } from '../src/shared/placement';
 import { World } from '../src/sim/world';
 import { settle } from './bot';
+import { setSize } from '../src/shared/config';
+import { step as simStep } from '../src/sim/towns';
+
+// Шаг мира напрямую (Room в frame() делает то же самое по таймеру).
+const stepWorld = (w: World) => {
+  setSize(w.map.size);
+  simStep(w);
+};
 
 class Wire implements Conn {
   readyState = 1;
@@ -185,6 +193,103 @@ describe('свои города', () => {
     } finally {
       room.leave(pa, a);
     }
+  });
+});
+
+describe('боты', () => {
+  it('при создании комнаты боты основывают свои города на разных стартовых точках', () => {
+    const w = new World('боты');
+    const room = new Room('БОТЫ', w, { bots: 2, cap: 3, level: 'medium' });
+    const bots = [...room.players.values()].filter((p) => p.bot);
+    expect(bots).toHaveLength(2);
+    expect(w.towns.size).toBe(2);
+    expect(new Set(bots.map((p) => p.color)).size).toBe(2);
+    expect(new Set(bots.map((p) => p.town)).size).toBe(2);
+    for (const p of bots) expect(w.towns.get(p.town)?.name).toBeTruthy();
+    expect(room.cap).toBe(3);
+    expect(room.info().bots).toBe(2);
+    room.stop();
+  });
+
+  it('ботов больше, чем стартовых точек, не бывает; настройки режутся по краям', () => {
+    const w = new World('потолок');
+    const room = new Room('ПОТОЛОК', w, { bots: 99, cap: 99 });
+    expect(room.cap).toBe(8);
+    expect([...room.players.values()].filter((p) => p.bot).length).toBeLessThanOrEqual(w.map.starts.length);
+    expect([...room.players.values()].filter((p) => p.bot).length).toBeGreaterThan(0);
+    room.stop();
+  });
+
+  it('лимит игроков: сверх cap не пускаем, но вернувшийся по ключу проходит', () => {
+    const w = new World('лимит');
+    const room = new Room('ЛИМИТ', w, { bots: 1, cap: 1 });
+    const a = new Wire();
+    const pa = room.join(a, hello('Аня')) as Player;
+    expect(typeof pa).toBe('object');
+    const b = new Wire();
+    const denied = room.join(b, hello('Боря'));
+    expect(typeof denied).toBe('string');
+    expect(denied).toContain('уже 1 игрок');
+    // Тот же игрок по своему ключу снова заходит свободно (сначала старое соединение закрылось)
+    room.leave(pa, a);
+    const a2 = new Wire();
+    const again = room.join(a2, { name: 'Аня', color: '', token: pa.token, own: false });
+    expect(typeof again).toBe('object');
+    room.stop();
+  });
+
+  it('бот развивает свой город сам: появляются здания и жители работают', () => {
+    const w = new World('развитие');
+    const room = new Room('РАЗВИТИЕ', w, { bots: 1, cap: 2 });
+    const bot = [...room.players.values()].find((p) => p.bot)!;
+    const town = w.towns.get(bot.town)!;
+    const YEAR = 4800;
+    for (let k = 0; k < YEAR * 2; k++) {
+      stepWorld(w);
+      if (w.tick % 50 === 0) room.thinkBots();
+    }
+    const buildings = [...w.buildingsOf(town.id)];
+    expect(buildings.length).toBeGreaterThan(4);
+    expect(buildings.some((b) => b.kind === 'house')).toBe(true);
+    expect(buildings.some((b) => b.done)).toBe(true);
+    expect([...w.citizensOf(town.id)].length).toBeGreaterThan(0);
+    room.stop();
+  });
+
+  it('если человек зашёл управлять бот-городом, бот в него не вмешивается', () => {
+    const w = new World('хозяин');
+    const room = new Room('ХОЗЯИН', w, { bots: 1, cap: 2 });
+    const bot = [...room.players.values()].find((p) => p.bot)!;
+    const town = w.towns.get(bot.town)!;
+    const wire = new Wire();
+    const human = room.join(wire, hello('Аня')) as Player;
+    human.town = town.id;
+    const before = [...w.buildingsOf(town.id)].length;
+    // Продвигаем тики за порог thinkBots и думаем: бот обязан промолчать
+    for (let k = 0; k < 60; k++) stepWorld(w);
+    room.thinkBots();
+    expect([...w.buildingsOf(town.id)]).toHaveLength(before);
+    // Человек ушёл — бот снова получает голос (тик-порог пройден ещё раз)
+    human.town = 0;
+    for (let k = 0; k < 1200; k++) {
+      stepWorld(w);
+      if (w.tick % 50 === 0) room.thinkBots();
+    }
+    expect([...w.buildingsOf(town.id)].length).toBeGreaterThan(before);
+    room.stop();
+  });
+
+  it('боты и лимит переживают сохранение и восстановление комнаты', () => {
+    const w = new World('память');
+    const room = new Room('ПАМЯТЬ', w, { bots: 2, cap: 4 });
+    const file = room.toFile();
+    const restored = Room.restore(file);
+    expect(restored.cap).toBe(4);
+    expect([...restored.players.values()].filter((p) => p.bot)).toHaveLength(2);
+    expect(restored.world.towns.size).toBe(2);
+    expect(() => restored.thinkBots()).not.toThrow();
+    room.stop();
+    restored.stop();
   });
 });
 

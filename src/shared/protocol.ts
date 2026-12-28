@@ -116,10 +116,14 @@ export interface LogEntry {
   y?: number;
 }
 
+export type BotLevel = 'medium';
+
 export interface PlayerView {
   id: number;
   name: string;
   color: string;
+  /** Городом управляет бот, а не человек. */
+  bot?: boolean;
   /** В каком городе игрок сейчас строит. 0 — ещё не выбрал. */
   town: number;
   /** Городы, которые этот игрок основал. */
@@ -182,10 +186,12 @@ export interface RoomInfo {
   town: string | null;
   year: number;
   players: string[];
+  /** Сколько городов ведут боты. */
+  bots?: number;
 }
 
 export type ClientMsg =
-  | ({ k: 'create'; seed?: string; size?: number } & Hello)
+  | ({ k: 'create'; seed?: string; size?: number; bots?: number; level?: BotLevel; cap?: number } & Hello)
   | ({ k: 'join'; room: string } & Hello)
   /** Посмотреть на комнату, не входя. */
   | { k: 'look'; room: string }
@@ -213,7 +219,7 @@ export interface Snapshot {
 }
 
 export type ServerMsg =
-  | { k: 'welcome'; you: number; token: string; room: string; seed: string; size?: number; provS: number; speed: number; players: PlayerView[]; snap: Snapshot; chat: ChatLine[] }
+  | { k: 'welcome'; you: number; token: string; room: string; seed: string; size?: number; provS: number; speed: number; cap?: number; players: PlayerView[]; snap: Snapshot; chat: ChatLine[] }
   | {
       k: 'delta';
       tick: number;

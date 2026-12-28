@@ -219,6 +219,7 @@ export function Founding() {
   // rev растёт при каждом обновлении мира: так список городов узнаёт о чужом основании
   const towns = S.rev.value >= 0 && S.game.now ? [...S.game.now.towns.values()] : [];
   const mine = S.self.value?.towns ?? [];
+  const botTowns = new Set(S.players.value.filter((p) => p.bot).flatMap((p) => p.towns));
   const go = (id: number) => {
     if (id === S.town.value?.id) S.setTool({ k: 'look' });
     else send({ k: 'switch', id });
@@ -235,6 +236,7 @@ export function Founding() {
               <button class="btn" key={o.id} onClick={() => go(o.id)}>
                 <i class="flag" style={`--c:${o.color}`} />
                 {o.name}
+                {botTowns.has(o.id) && <small> · бот</small>}
               </button>
             ))}
           </div>
@@ -277,7 +279,7 @@ export function Feed() {
     input.current!.value = '';
     if (!text) input.current!.blur();
   };
-  const friends = S.online.value;
+  const friends = [...S.online.value, ...S.players.value.filter((p) => p.bot)];
   return (
     <section class={wide ? 'feed wide' : 'feed'} aria-label="Разговоры и события">
       {inviting.value && <div class="pop"><Invite /></div>}
@@ -293,7 +295,7 @@ export function Feed() {
       <div class="people">
         {friends.map((p) => {
           const town = p.town ? S.game.now?.towns.get(p.town) : undefined;
-          const who = `${p.name}${p.id === S.me.value ? ' (вы)' : ''}`;
+          const who = `${p.name}${p.bot ? ' (бот)' : p.id === S.me.value ? ' (вы)' : ''}`;
           return (
             <i class="face" style={`--c:${p.color}`} title={town ? `${who} — в городе ${town.name}, жителей ${town.pop}` : who}>
               {p.name.slice(0, 1).toUpperCase()}
@@ -301,7 +303,7 @@ export function Feed() {
             </i>
           );
         })}
-        <button class={friends.length < 2 ? 'btn main thin' : 'btn thin'} aria-expanded={inviting.value} onClick={() => (inviting.value = !inviting.value)}><Icon n="link" size={17} />Позвать друга</button>
+        <button class={S.online.value.length < 2 ? 'btn main thin' : 'btn thin'} aria-expanded={inviting.value} onClick={() => (inviting.value = !inviting.value)}><Icon n="link" size={17} />Позвать друга</button>
         <button class="btn thin only" title="Все события" aria-label="Все события" aria-pressed={all.value} onClick={() => (all.value = !all.value)}><Icon n="menu" size={17} /></button>
       </div>
       <form onSubmit={say}>

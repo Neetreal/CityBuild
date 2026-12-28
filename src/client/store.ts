@@ -58,6 +58,8 @@ export const relayed = signal(false);
 /** Браузер не даёт сохранить город. */
 export const unsaved = signal(false);
 export const room = signal('');
+/** Сколько людей может быть в комнате одновременно (задаёт хозяин при создании). */
+export const capPlayers = signal(8);
 export const me = signal(0);
 export const players = signal<PlayerView[]>([]);
 export const speed = signal(1);

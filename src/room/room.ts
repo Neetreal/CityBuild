@@ -1,7 +1,10 @@
 // Комната: один мир и игроки в нём. Крутит симуляцию и рассылает изменения.
 // Живёт на сервере или в браузере хозяина города, поэтому ничего не знает ни о Node.js, ни о странице.
 import { MAX_PLAYERS, PLAYER_COLORS, SPEEDS, yearOf } from '../shared/config';
-import type { ChatLine, ClientMsg, Hello, PlayerView, RoomInfo, ServerMsg } from '../shared/protocol';
+import { hallSite } from '../shared/placement';
+import type { BotLevel, ChatLine, ClientMsg, Hello, PlayerView, RoomInfo, ServerMsg } from '../shared/protocol';
+import { plural } from '../shared/text';
+import { Bot } from '../sim/bot';
 import { okCell, run } from '../sim/commands';
 import { setSize } from '../shared/config';
 import { load, save, type SaveData } from '../sim/save';
@@ -29,6 +32,9 @@ export interface Player {
   token: string;
   name: string;
   color: string;
+  /** Городом управляет бот: у него нет соединения, а команды шлёт Room по расписанию. */
+  bot?: boolean;
+  level?: BotLevel;
   /** В каком городе игрок сейчас строит. 0 — ещё не выбрал. */
   town: number;
   /** Городы, которые этот игрок основал. */
@@ -40,14 +46,37 @@ export interface RoomFile {
   code: string;
   players: Omit<Player, 'ws'>[];
   chat: ChatLine[];
+  /** Настройки комнаты из создания игры; в старых сохранениях их нет. */
+  settings?: { cap: number; level: BotLevel };
   world: SaveData;
 }
+
+/** Что хозяин выбрал на стартовом экране: боты, их сложность и сколько людей пустим. */
+export interface RoomOpts {
+  bots?: number;
+  level?: BotLevel;
+  cap?: number;
+}
+
+const BOT_RULERS = ['Веда', 'Добрыня', 'Милана', 'Тихон', 'Снежана', 'Ростислав', 'Забава', 'Гостомысл'];
+const BOT_TOWNS = ['Дубрава', 'Белозёрск', 'Лукоморье', 'Медовый Яр', 'Заречье', 'Ясный Бор', 'Журавлиха', 'Светлогорье', 'Рябиновка', 'Тихая Заводь', 'Соколья Гора', 'Липовец'];
+
+const clampInt = (v: unknown, lo: number, hi: number, dflt: number) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+};
 
 const clean = (s: unknown, max: number) =>
   typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
 
 export class Room {
   readonly players = new Map<number, Player>();
+  /** Сколько людей одновременно может быть в комнате (боты в лимит не входят). */
+  cap = MAX_PLAYERS;
+  /** Сложность ботов. Пока одна — «средняя», другие появятся позже. */
+  level: BotLevel = 'medium';
+  private botsCtl = new Map<number, Bot>();
+  private botBeat = 0;
   private chat: ChatLine[] = [];
   private speed = 1;
   private timer: NodeJS.Timeout | null = null;
@@ -62,12 +91,75 @@ export class Room {
   /** Игроки что-то поменяли сами. Это обиднее всего потерять, поэтому сохраняют вскоре после команды. */
   touched = false;
 
-  constructor(readonly code: string, readonly world: World) {}
+  constructor(readonly code: string, readonly world: World, opts?: RoomOpts) {
+    if (!opts) return;
+    this.cap = clampInt(opts.cap, 1, MAX_PLAYERS, MAX_PLAYERS);
+    this.level = 'medium';
+    const n = clampInt(opts.bots, 0, MAX_PLAYERS, 0);
+    if (n) this.spawnBots(n);
+  }
+
+  /** Бот-города основываются сразу, на стартовых точках карты подальше друг от друга. */
+  private spawnBots(n: number) {
+    const w = this.world;
+    const spots = [...w.map.starts];
+    const shuffle = <T,>(a: T[]) => {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = w.rng.int(i + 1);
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    shuffle(spots);
+    const townNames = shuffle([...BOT_TOWNS]);
+    const used = new Set([...this.players.values()].map((p) => p.color));
+    let made = 0;
+    for (const spot of spots) {
+      if (made >= n) break;
+      const at = hallSite(w, spot, [...w.towns.keys()]);
+      if (!at) continue;
+      const color = PLAYER_COLORS.find((c) => !used.has(c));
+      if (!color) break;
+      const name = townNames[made] ?? `Город ${made + 1}`;
+      const t = foundTown(w, name, color, at.x, at.y, 0);
+      if (typeof t === 'string') continue;
+      const id = Math.max(0, ...this.players.keys()) + 1;
+      const ruler = BOT_RULERS[made % BOT_RULERS.length];
+      const p: Player = { id, token: `bot:${id}`, name: ruler, color, town: t.id, towns: [t.id], ws: null, bot: true, level: this.level };
+      this.players.set(id, p);
+      this.botsCtl.set(id, new Bot(w, t));
+      used.add(color);
+      this.chat.push({ from: ruler, color, text: `Мой город ${name} — приходите в гости, нам есть что предложить` });
+      made++;
+    }
+  }
+
+  /** Боты думают раз в 50 тиков. Если человек зашёл в бот-город управлять им самим — бот ждёт. */
+  thinkBots() {
+    const bucket = Math.floor(this.world.tick / 50);
+    if (bucket <= this.botBeat) return;
+    this.botBeat = bucket;
+    for (const [id, bot] of this.botsCtl) {
+      const p = this.players.get(id);
+      if (!p) continue;
+      if ([...this.players.values()].some((h) => !h.bot && h.ws && h.town === p.town)) continue;
+      try {
+        bot.think();
+      } catch (e) {
+        console.error(`Бот ${p.name} (${this.code}):`, e);
+      }
+    }
+  }
 
   static restore(f: RoomFile): Room {
-    const room = new Room(f.code, load(f.world));
+    const room = new Room(f.code, load(f.world), f.settings);
     // В старых сохранениях поля towns ещё не было
     for (const p of f.players) room.players.set(p.id, { ...p, towns: p.towns ?? [], ws: null });
+    for (const p of room.players.values()) {
+      if (!p.bot) continue;
+      const t = room.world.towns.get(p.towns[0] ?? p.town);
+      if (t) room.botsCtl.set(p.id, new Bot(room.world, t));
+    }
     room.chat = f.chat;
     return room;
   }
@@ -77,6 +169,7 @@ export class Room {
       code: this.code,
       players: [...this.players.values()].map(({ ws: _, ...p }) => p),
       chat: this.chat,
+      settings: { cap: this.cap, level: this.level },
       world: save(this.world),
     };
   }
@@ -88,14 +181,16 @@ export class Room {
   /** Что видно снаружи, до входа. */
   info(): RoomInfo {
     const names = [...this.world.towns.values()].map((t) => t.name);
-    return { code: this.code, town: names.join(', ') || null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name) };
+    const bots = [...this.players.values()].filter((p) => p.bot).length;
+    return { code: this.code, town: names.join(', ') || null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name), bots };
   }
 
   // --- Вход и выход ---
 
   join(ws: Conn, hello: Omit<Hello, 'v'>): Player | string {
     const name = clean(hello.name, 20) || 'Безымянный';
-    let p = [...this.players.values()].find((q) => q.token === hello.token);
+    // Ботов по ключу не ищем: их token — служебный, а пустой token мог бы совпасть с ботом
+    let p = hello.token ? [...this.players.values()].find((q) => !q.bot && q.token === hello.token) : undefined;
     if (p?.ws) {
       if (hello.own) {
         this.send(p, { k: 'fail', text: 'Игра открыта в другой вкладке' });
@@ -104,7 +199,7 @@ export class Room {
       } else p = undefined;
     }
     if (!p) {
-      if (this.online.length >= MAX_PLAYERS) return `В комнате уже ${MAX_PLAYERS} игроков`;
+      if (this.online.length >= this.cap) return `В комнате уже ${this.cap} ${plural(this.cap, 'игрок', 'игрока', 'игроков')}`;
       const id = Math.max(0, ...this.players.keys()) + 1;
       p = { id, token: newToken(), name, color: '', town: 0, towns: [], ws: null };
       this.players.set(id, p);
@@ -112,14 +207,15 @@ export class Room {
       for (const q of this.players.values()) if (this.players.size > 40 && !q.ws && q !== p) this.players.delete(q.id);
     }
     p.name = name;
-    const taken = new Set(this.online.map((q) => q.color));
+    // Цвета бот-городов заняты всегда, чтобы города не сливались на карте
+    const taken = new Set([...this.players.values()].filter((q) => q.ws || q.bot).map((q) => q.color));
     const wish = (PLAYER_COLORS as readonly string[]).includes(hello.color) ? hello.color : PLAYER_COLORS[0];
     p.color = taken.has(wish) ? (PLAYER_COLORS.find((c) => !taken.has(c)) ?? wish) : wish;
     // Сначала дослать накопленное остальным, чтобы снимок и дельты не пересеклись
     this.flush();
     p.ws = ws;
     this.send(p, {
-      k: 'welcome', you: p.id, token: p.token, room: this.code, seed: this.world.seed, size: this.world.map.size, provS: this.world.map.provS, speed: this.speed,
+      k: 'welcome', you: p.id, token: p.token, room: this.code, seed: this.world.seed, size: this.world.map.size, provS: this.world.map.provS, speed: this.speed, cap: this.cap,
       players: this.playerList(), snap: snapshot(this.world), chat: this.chat.slice(-30),
     });
     this.broadcast({ k: 'players', list: this.playerList() });
@@ -138,7 +234,7 @@ export class Room {
   }
 
   private playerList(): PlayerView[] {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, town: p.town, towns: [...p.towns], online: !!p.ws }));
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot || undefined, town: p.town, towns: [...p.towns], online: !!p.ws }));
   }
 
   // --- Сообщения игрока ---
@@ -230,6 +326,7 @@ export class Room {
     if (this.world.towns.size && n) {
       try {
         for (let k = 0; k < n; k++) step(this.world);
+        this.thinkBots();
         this.changed = true;
       } catch (e) {
         // Сбой в одном городе не должен остановить остальные комнаты

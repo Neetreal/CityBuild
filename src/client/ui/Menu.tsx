@@ -16,7 +16,7 @@ import { Icon } from './icons';
 function about(r: RoomInfo, mine: boolean) {
   const n = r.players.length;
   const where = r.town ? `${r.town}, год ${r.year}` : 'Город ещё не основан';
-  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}`;
+  return mine ? where : `${where}. ${n ? `Сейчас строят: ${r.players.join(', ')}` : 'Сейчас никого нет'}${r.bots ? ` · бот-городов: ${r.bots}` : ''}`;
 }
 
 const SIZE_NAMES: Record<number, string> = { 72: 'Маленькая', 144: 'Средняя', 216: 'Большая' };
@@ -37,6 +37,17 @@ export function Menu() {
   const seed = useSignal('');
   /** Размер карты нового города: 72 — маленькая, 144 — средняя, 216 — большая. */
   const mapSize = useSignal<number>(144);
+  /** Сколько бот-городов основано сразу и сколько людей может подключиться; вместе не больше 8 мест. */
+  const bots = useSignal(2);
+  const seats = useSignal(6);
+  const setBots = (n: number) => {
+    bots.value = n;
+    if (n + seats.value > MAX_PLAYERS) seats.value = Math.max(1, MAX_PLAYERS - n);
+  };
+  const setSeats = (n: number) => {
+    seats.value = n;
+    if (bots.value + n > MAX_PLAYERS) bots.value = MAX_PLAYERS - n;
+  };
   const code = useSignal('');
   const needName = useSignal(false);
   /** Сохранение, которое армируют под удаление: второе нажатие — удалить. */
@@ -134,7 +145,7 @@ export function Menu() {
   const missing = invite && seen.value && !seen.value.room ? seen.value : null;
   const waiting = invite && !boxes.length && (!missing || missing.wait);
   const others = towns.value.filter((t) => boxes.every((b) => b.room.code !== t.code));
-  const create = () => go(() => createRoom(seed.value, mapSize.value));
+  const create = () => go(() => createRoom(seed.value, mapSize.value, { bots: bots.value, level: 'medium', cap: seats.value }));
   /** Главная кнопка экрана — «Основать». Главная срабатывает и по Enter в поле имени. */
   const fresh = !invite && !boxes.length;
 
@@ -240,6 +251,34 @@ export function Menu() {
                     onClick={() => (mapSize.value = n)}
                   >
                     {SIZE_NAMES[n]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div class="field" title="Боты сразу основывают свои города на хороших местах карты">
+              <span>Боты-соседи</span>
+              <div class="sizes">
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                  <button type="button" key={n} aria-pressed={bots.value === n} disabled={busy} onClick={() => setBots(n)}>
+                    {n === 0 ? 'Нет' : n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div class="field">
+              <span>Сложность ботов</span>
+              <div class="sizes">
+                <button type="button" disabled title="Появится позже">Лёгкая</button>
+                <button type="button" aria-pressed title="Боты играют размеренно: строят, торгуют, исследуют">Средняя</button>
+                <button type="button" disabled title="Появится позже">Сложная</button>
+              </div>
+            </div>
+            <div class="field" title="Сколько людей может одновременно играть в этой комнате; боты места людей не занимают">
+              <span>Игроков может подключиться</span>
+              <div class="sizes">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <button type="button" key={n} aria-pressed={seats.value === n} disabled={busy} onClick={() => setSeats(n)}>
+                    {n}
                   </button>
                 ))}
               </div>
@@ -363,7 +402,7 @@ export function Invite() {
         : <p>{S.door.value === 'open' ? 'Город открыт для друзей, пока вы в игре' : 'Открываем город для друзей…'}</p>)}
       {S.place.value === 'friend' && <p>Войти можно, пока в игре хозяин города</p>}
       {S.place.value === 'friend' && S.relayed.value && <p>Прямого пути к хозяину нет, игра идёт через посредника: ответы чуть запаздывают</p>}
-      <p class="dim">Код комнаты: <b>{S.room.value}</b>. Играть могут до {MAX_PLAYERS} человек</p>
+      <p class="dim">Код комнаты: <b>{S.room.value}</b>. Места для {S.capPlayers.value} {plural(S.capPlayers.value, 'игрока', 'игрока', 'игроков')}</p>
     </div>
   );
 }
