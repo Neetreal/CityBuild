@@ -23,6 +23,8 @@ export class Ground {
   private readonly kind: THREE.DataTexture;
   private readonly own: THREE.DataTexture;
   private readonly prov: THREE.DataTexture;
+  /** Цвет владельца по индексу провинции: границы городов красятся для всех одинаково. */
+  private readonly owner: THREE.DataTexture;
   private readonly plan: THREE.DataTexture;
   private readonly paint: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
@@ -34,6 +36,8 @@ export class Ground {
     uPaint: { value: null as THREE.Texture | null },
     uOwn: { value: null as THREE.Texture | null },
     uProv: { value: null as THREE.Texture | null },
+    uOwner: { value: null as THREE.Texture | null },
+    uProvCount: { value: 1 },
     uPlan: { value: null as THREE.Texture | null },
     uTownColor: { value: new THREE.Color('#c8452f') },
     /** Режим «Земли». */
@@ -91,6 +95,9 @@ export class Ground {
     this.kind = tex(new Uint8Array(SIZE * SIZE * 4), true);
     this.own = tex(new Uint8Array(SIZE * SIZE * 4), true);
     this.prov = tex(new Uint8Array(SIZE * SIZE * 4), false);
+    this.owner = new THREE.DataTexture(new Uint8Array(Math.max(1, map.provinces.length) * 4), Math.max(1, map.provinces.length), 1, THREE.RGBAFormat);
+    this.owner.magFilter = this.owner.minFilter = THREE.NearestFilter;
+    this.owner.needsUpdate = true;
     this.plan = tex(new Uint8Array(SIZE * SIZE * 4), false);
     const half = new Uint16Array((SIZE + 1) * (SIZE + 1));
     for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(map.height[i]);
@@ -112,6 +119,8 @@ export class Ground {
     this.u.uPaint.value = this.paint;
     this.u.uOwn.value = this.own;
     this.u.uProv.value = this.prov;
+    this.u.uOwner.value = this.owner;
+    this.u.uProvCount.value = Math.max(1, map.provinces.length);
     this.u.uPlan.value = this.plan;
 
     this.spreadProvinces();
@@ -305,6 +314,22 @@ export class Ground {
       o[i * 4 + 3] = 255;
     }
     this.prov.needsUpdate = this.own.needsUpdate = true;
+    // Цвет каждой провинции — цвет города-владельца (чёрный, если хозяина нет)
+    const oc = this.owner.image.data as Uint8Array;
+    const col = new THREE.Color();
+    for (let id = 0; id < g.provOwner.length && id * 4 < oc.length; id++) {
+      const t = g.provOwner[id] ? g.towns.get(g.provOwner[id]) : undefined;
+      if (t) {
+        col.set(t.color);
+        oc[id * 4] = Math.round(Math.min(1, col.r) * 255);
+        oc[id * 4 + 1] = Math.round(Math.min(1, col.g) * 255);
+        oc[id * 4 + 2] = Math.round(Math.min(1, col.b) * 255);
+      } else {
+        oc[id * 4] = oc[id * 4 + 1] = oc[id * 4 + 2] = 0;
+      }
+      oc[id * 4 + 3] = 255;
+    }
+    this.owner.needsUpdate = true;
   }
 
   /** Разметка клеток инструментом. */
@@ -408,7 +433,8 @@ export class Ground {
 varying vec3 vWPos;
 varying vec3 vWN;
 uniform float uTime, uSnow, uFrost, uAutumn, uSpring, uCloud, uLand, uHoverProv, uFert, uSelectOn;
-uniform sampler2D uKind, uPaint, uOwn, uProv, uPlan;
+uniform sampler2D uKind, uPaint, uOwn, uProv, uPlan, uOwner;
+uniform float uProvCount;
 uniform vec3 uTownColor;
 uniform vec4 uCircle, uSelect;
 #define SIZE ${SIZE}.0
@@ -487,11 +513,25 @@ float ow = max(fwidth(ownT.x), 1e-4);
 float od = (ownT.x - 0.5) / ow;
 float rim = smoothstep(2.2, 0.8, abs(od - 0.6));
 outgoingLight = mix(outgoingLight, uTownColor * 1.15, (rim * 0.75 + smoothstep(0.78, 0.5, ownT.x) * step(0.5, ownT.x) * 0.22) * land);
-// Чужая земля: заметная кайма и лёгкая заливка, всегда — а не только в инструменте «Земли»
+// Чужая земля: заметная кайма и лёгкая заливка цветом города-владельца — одним для всех смотрящих
+vec3 ownerColorAt(vec2 p) {
+  for (int k = 0; k < 5; k++) {
+    vec2 q = p;
+    if (k == 1) q.x += 2.0;
+    else if (k == 2) q.x -= 2.0;
+    else if (k == 3) q.y += 2.0;
+    else if (k == 4) q.y -= 2.0;
+    float i = provId(q);
+    if (i < 0.5) continue;
+    vec3 c = texture2D(uOwner, vec2((i - 0.5) / uProvCount, 0.5)).rgb;
+    if (dot(c, vec3(0.3333)) > 0.01) return c;
+  }
+  return vec3(0.66, 0.27, 0.17);
+}
 float ew = max(fwidth(ownT.y), 1e-4);
 float orim = smoothstep(2.2, 0.8, abs((ownT.y - 0.5) / ew - 0.6));
 float ofill = smoothstep(0.78, 0.5, ownT.y) * step(0.5, ownT.y);
-outgoingLight = mix(outgoingLight, vec3(0.66, 0.27, 0.17), (orim * 0.9 + ofill * 0.16) * land);
+outgoingLight = mix(outgoingLight, ownerColorAt(P), (orim * 0.9 + ofill * 0.16) * land);
 
 if (uFert > 0.0) {
   float f = texture2D(uKind, P / SIZE).b;
@@ -511,7 +551,7 @@ if (uLand > 0.0) {
   float st = floor(texture2D(uProv, pp / SIZE).g * 255.0 / 80.0 + 0.5);
   vec3 tone = outgoingLight;
   if (id > 0.5 && st < 0.5) tone = mix(vec3(dot(outgoingLight, vec3(0.33))), outgoingLight, 0.45) * 0.78;
-  if (st > 1.5 && st < 2.5) tone = mix(outgoingLight, vec3(0.55, 0.12, 0.1), 0.3);
+  if (st > 1.5 && st < 2.5) tone = mix(outgoingLight, ownerColorAt(pp), 0.35);
   if (st > 2.5) tone = mix(outgoingLight, vec3(0.9, 0.95, 1.0), 0.16);
   if (abs(id - 1.0 - uHoverProv) < 0.5 && st > 2.5) tone = mix(outgoingLight, vec3(1.0, 0.82, 0.35), 0.38);
   tone = mix(tone, vec3(1.0), edge * 0.7);
