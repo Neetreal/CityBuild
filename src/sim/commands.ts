@@ -7,7 +7,7 @@ import { MARK_BERRIES, MARK_STONE, MARK_TREES, type Command } from '../shared/pr
 import { RES, RESOURCES, RES_GEN, type Res } from '../shared/resources';
 import { ERAS, HALL_FOR_ERA, TECH, canResearch, eraOf } from '../shared/tech';
 import { isWater } from '../shared/worldgen';
-import { moveBuilding, razeBuilding, startBuilding } from './towns';
+import { finishResearch, moveBuilding, razeBuilding, startBuilding } from './towns';
 import { avail, storageCap, tradeLeft, type Town, type World } from './world';
 
 const int = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -188,6 +188,7 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       if (hl < needHall) return `Сначала улучшите ратушу до ${needHall}-го уровня`;
       if (!canResearch(cmd.id, t.techs, hl)) return 'Технология пока недоступна';
       t.research = cmd.id;
+      finishResearch(w, t);
       return null;
     }
     case 'trade': {

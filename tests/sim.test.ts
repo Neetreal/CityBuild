@@ -284,6 +284,22 @@ describe('команды', () => {
     checkInvariants(w);
   });
 
+  it('исследование: при достаточных очках технология изучается сразу по команде, без ожидания тиков', () => {
+    const w = new World('наука-сразу');
+    const t = settle(w);
+    t.sci = 100;
+    expect(run(w, t, { k: 'research', id: 'forestry' }, 'тест')).toBeNull();
+    expect(t.techs).toContain('forestry');
+    expect(t.sci).toBe(75);
+    expect(t.research).toBeNull();
+    // Очков не хватает — технология просто назначается, как раньше
+    t.sci = 0;
+    expect(run(w, t, { k: 'research', id: 'farming' }, 'тест')).toBeNull();
+    expect(t.techs).not.toContain('farming');
+    expect(t.research).toBe('farming');
+    checkInvariants(w);
+  });
+
   it('продажа приносит меньше, чем стоит покупка, и роняет цену', () => {
     const w = new World('рынок');
     const t = settle(w);

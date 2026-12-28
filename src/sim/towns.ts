@@ -240,6 +240,15 @@ export function happyOf(t: Town, c: Citizen, home: Building | undefined) {
   return { food, home: house, heat: c.heat, fun: c.fun, all: food * 0.35 + house * 0.25 + c.heat * 0.15 + c.fun * 0.25 };
 }
 
+/** Если очков науки хватает — технология изучена сразу, не дожидаясь следующего тика (важно на паузе). */
+export function finishResearch(w: World, t: Town) {
+  if (!t.research || t.sci < TECH[t.research].cost) return;
+  t.sci -= TECH[t.research].cost;
+  t.techs.push(t.research);
+  w.log(t, 'good', `Изучено: ${TECH[t.research].name.toLowerCase()}`);
+  t.research = null;
+}
+
 // --- Управление городом раз в секунду ---
 
 function manage(w: World, t: Town) {
@@ -259,12 +268,7 @@ function manage(w: World, t: Town) {
   t.parts = { food: sum.food, home: sum.home, heat: sum.heat, fun: sum.fun };
 
   t.sci += (adults.length * 2 * 10) / TICKS_PER_SEASON;
-  if (t.research && t.sci >= TECH[t.research].cost) {
-    t.sci -= TECH[t.research].cost;
-    t.techs.push(t.research);
-    w.log(t, 'good', `Изучено: ${TECH[t.research].name.toLowerCase()}`);
-    t.research = null;
-  }
+  finishResearch(w, t);
 
   const q = QUESTS[t.quest];
   if (q && questProgress(w, t) >= q.goal) {
