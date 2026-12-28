@@ -548,11 +548,16 @@ float ew = max(fwidth(ownT.y), 1e-4);
 float orim = 1.0 - smoothstep(0.8, 2.2, abs((ownT.y - 0.5) / ew - 0.6));
 float ofill = (1.0 - smoothstep(0.5, 0.78, ownT.y)) * step(0.5, ownT.y);
 outgoingLight = mix(outgoingLight, ownerColorAt(P), (orim * 0.9 + ofill * 0.16) * land);
-// Стык двух чужих городов: тонкие линии по контурам маски стыка цветом владельца этой стороны
-float seamW = max(fwidth(ownT.b), 1e-4);
-float seamD = (ownT.b - 0.5) / seamW;
-float seamRim = 1.0 - smoothstep(0.8, 2.2, abs(seamD - 0.6));
-outgoingLight = mix(outgoingLight, ownerColorAt(P) * 1.1, seamRim * 0.9 * land);
+// Стык двух чужих городов: полоска ровно на границе — где цвет равен середине между цветами по сторонам; каждая половина красится своим цветом вплотную
+vec3 cPX = ownerColorAt(P + vec2(2.0, 0.0)), cMX = ownerColorAt(P - vec2(2.0, 0.0));
+vec3 cPZ = ownerColorAt(P + vec2(0.0, 2.0)), cMZ = ownerColorAt(P - vec2(0.0, 2.0));
+float useX = step(length(cPZ - cMZ), length(cPX - cMX));
+vec3 seamCP = mix(cPZ, cPX, useX), seamCM = mix(cMZ, cMX, useX);
+vec3 seamAxis = seamCP - seamCM;
+float seamLen = max(length(seamAxis), 1e-4);
+float seamT = dot(ownerColorAt(P) - (seamCP + seamCM) * 0.5, seamAxis / seamLen) / seamLen;
+float seamBand = (1.0 - smoothstep(0.8, 2.2, abs(seamT) / max(fwidth(seamT), 1e-5))) * smoothstep(0.3, 0.5, ownT.b);
+outgoingLight = mix(outgoingLight, (seamT >= 0.0 ? seamCP : seamCM) * 1.1, seamBand * 0.9 * land);
 
 if (uFert > 0.0) {
   float f = texture2D(uKind, P / SIZE).b;
