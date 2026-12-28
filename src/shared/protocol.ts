@@ -116,7 +116,7 @@ export interface LogEntry {
   y?: number;
 }
 
-export type BotLevel = 'easy' | 'medium';
+export type BotLevel = 'easy' | 'medium' | 'hard';
 
 export interface PlayerView {
   id: number;

@@ -23,7 +23,7 @@ export const scene: { look: (x: number, y: number, dist?: number) => void; hint:
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`.replace('-', '−'));
 
 /** Подпись сложности бота для списков: у лёгкой — уточнение, средняя — как раньше. */
-const botLevel = (level?: string) => (level === 'easy' ? ', лёгкая' : '');
+const botLevel = (level?: string) => (level === 'easy' ? ', лёгкая' : level === 'hard' ? ', сложная' : '');
 
 // --- Верхняя доска ---
 
