@@ -1,6 +1,6 @@
 // Связь с городом: вход, переподключение, разбор сообщений. Где город живёт, знает way.
 import { way } from '#way';
-import { PROTOCOL, type ClientMsg, type Command, type Hello, type ServerMsg } from '../shared/protocol';
+import { PROTOCOL, type BotLevel, type ClientMsg, type Command, type Hello, type ServerMsg } from '../shared/protocol';
 import { Game } from './game';
 import * as S from './store';
 import type { Want, Wire } from './way';
@@ -39,7 +39,7 @@ export function send(m: ClientMsg) {
 
 export const command = (c: Command) => send({ k: 'cmd', c });
 
-export function createRoom(seed: string, size: number, opts: { bots: number; level: 'medium'; cap: number }) {
+export function createRoom(seed: string, size: number, opts: { bots: number; level: BotLevel; cap: number }) {
   wanted = { k: 'create', seed, size, ...opts };
   open();
 }

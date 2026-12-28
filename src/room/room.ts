@@ -73,7 +73,7 @@ export class Room {
   readonly players = new Map<number, Player>();
   /** Сколько людей одновременно может быть в комнате (боты в лимит не входят). */
   cap = MAX_PLAYERS;
-  /** Сложность ботов. Пока одна — «средняя», другие появятся позже. */
+  /** Сложность ботов из создания игры; старые сохранения без неё — «средняя». */
   level: BotLevel = 'medium';
   private botsCtl = new Map<number, Bot>();
   private botBeat = 0;
@@ -94,7 +94,7 @@ export class Room {
   constructor(readonly code: string, readonly world: World, opts?: RoomOpts) {
     if (!opts) return;
     this.cap = clampInt(opts.cap, 1, MAX_PLAYERS, MAX_PLAYERS);
-    this.level = 'medium';
+    this.level = opts.level === 'easy' ? 'easy' : 'medium';
     const n = clampInt(opts.bots, 0, MAX_PLAYERS, 0);
     if (n) this.spawnBots(n);
   }
@@ -127,7 +127,7 @@ export class Room {
       const ruler = BOT_RULERS[made % BOT_RULERS.length];
       const p: Player = { id, token: `bot:${id}`, name: ruler, color, town: t.id, towns: [t.id], ws: null, bot: true, level: this.level };
       this.players.set(id, p);
-      this.botsCtl.set(id, new Bot(w, t));
+      this.botsCtl.set(id, new Bot(w, t, this.level));
       used.add(color);
       this.chat.push({ from: ruler, color, text: `Мой город ${name} — приходите в гости, нам есть что предложить` });
       made++;
@@ -158,7 +158,7 @@ export class Room {
     for (const p of room.players.values()) {
       if (!p.bot) continue;
       const t = room.world.towns.get(p.towns[0] ?? p.town);
-      if (t) room.botsCtl.set(p.id, new Bot(room.world, t));
+      if (t) room.botsCtl.set(p.id, new Bot(room.world, t, p.level ?? room.level));
     }
     room.chat = f.chat;
     return room;
@@ -182,7 +182,7 @@ export class Room {
   info(): RoomInfo {
     const names = [...this.world.towns.values()].map((t) => t.name);
     const bots = [...this.players.values()].filter((p) => p.bot).length;
-    return { code: this.code, town: names.join(', ') || null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name), bots };
+    return { code: this.code, town: names.join(', ') || null, year: yearOf(this.world.tick), players: this.online.map((p) => p.name), bots, level: bots ? this.level : undefined };
   }
 
   // --- Вход и выход ---
@@ -234,7 +234,7 @@ export class Room {
   }
 
   private playerList(): PlayerView[] {
-    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot || undefined, town: p.town, towns: [...p.towns], online: !!p.ws }));
+    return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot || undefined, level: p.bot ? p.level ?? this.level : undefined, town: p.town, towns: [...p.towns], online: !!p.ws }));
   }
 
   // --- Сообщения игрока ---
