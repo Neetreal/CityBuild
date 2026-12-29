@@ -19,7 +19,30 @@ const OFFER_TEXT: Record<string, string> = {
   friend: 'предложение дружбы',
   ally: 'предложение союза',
   truce: 'предложение перемирия на год',
+  demand: 'притязание на вашу провинцию',
+  aid: 'просьбу о помощи',
 };
+
+/** Сколько стоит помощь в монетах — для репутации за подарки союзникам. */
+const valueOf = (res: Res | 'gold', n: number) => (res === 'gold' ? n : n * RESOURCES[res].price);
+
+/** Поместится ли ресурс на складе города. */
+const canReceive = (w: World, t: Town, res: Res | 'gold', n: number) =>
+  res === 'gold' || Object.values(t.res).reduce((s, v) => s + v, 0) + n <= storageCap(w, t);
+
+/** Перемещает запас между городами. Проверки — до вызова. */
+function sendStock(from: Town, to: Town, res: Res | 'gold', n: number) {
+  if (res === 'gold') {
+    from.gold -= n;
+    to.gold += n;
+  } else {
+    from.res[res] -= n;
+    to.res[res] += n;
+  }
+}
+
+/** Подпись количества помощи: «100 монет», «50 древесины». */
+const amountLabel = (res: Res | 'gold', n: number) => (res === 'gold' ? `${n} монет` : `${n} ${RES_GEN[res]}`);
 
 /** Убирает все предложения между двумя городами с обоих списков. */
 function purgeOffers(w: World, a: number, b: number) {
@@ -51,28 +74,35 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
   switch (cmd.act) {
     case 'propose': {
       const kind = cmd.kind;
-      if (kind !== 'friend' && kind !== 'ally' && kind !== 'truce' && kind !== 'province') return 'Неверное предложение';
+      if (kind !== 'friend' && kind !== 'ally' && kind !== 'truce' && kind !== 'province' && kind !== 'demand' && kind !== 'aid') return 'Неверное предложение';
       if (other.offers.some((o) => o.from === t.id && o.kind === kind)) return 'Такое предложение уже отправлено';
       let provObj: { x: number; y: number } | undefined;
       if (kind === 'friend' && rel !== 'neutral') return rel === 'truce' ? 'Сначала дождёмся конца перемирия' : 'Отношения уже оформлены';
       if (kind === 'ally' && (rel === 'ally' || rel === 'truce')) return rel === 'ally' ? 'Уже союзники' : 'Сначала дождёмся конца перемирия';
       if (kind === 'truce' && rel !== 'neutral') return 'Перемирие нужно только при нейтралитете — у нас и так договор';
-      if (kind === 'province') {
+      if (kind === 'province' || kind === 'demand') {
         if (!int(cmd.prov) || !w.map.provinces[cmd.prov]) return 'Нет такой провинции';
-        if (!int(cmd.price) || cmd.price < 1 || cmd.price > 1_000_000) return 'Неверная цена';
+        if (kind === 'province' && (!int(cmd.price) || cmd.price < 1 || cmd.price > 1_000_000)) return 'Неверная цена';
+        if (kind === 'demand' && rel === 'truce') return 'Во время перемирия землю не требуют';
         if (w.provOwner[cmd.prov] !== other.id) return 'Эта провинция не принадлежит городу';
-        if (hallProvinceOf(w, other.id) === cmd.prov) return 'Нельзя купить землю под ратушей';
+        if (hallProvinceOf(w, other.id) === cmd.prov) return kind === 'demand' ? 'Нельзя требовать землю под ратушей' : 'Нельзя купить землю под ратушей';
         if (!provinceFree(w, cmd.prov)) return 'Сначала уберите постройки с этой земли';
         if (!borders(w, cmd.prov, t.id)) return 'Провинция не граничит с вашей землёй';
         provObj = w.map.provinces[cmd.prov];
       }
+      if (kind === 'aid') {
+        if (cmd.res !== 'gold' && !isRes(cmd.res)) return 'Неверная просьба';
+        if (!int(cmd.n) || cmd.n < 1 || cmd.n > 100_000) return 'Неверное количество';
+      }
       const offer = {
         id: w.nextId++, from: t.id, to: other.id, kind,
         ...(kind === 'province' ? { prov: cmd.prov, price: cmd.price } : {}),
+        ...(kind === 'demand' ? { prov: cmd.prov } : {}),
+        ...(kind === 'aid' ? { res: cmd.res, amount: cmd.n } : {}),
         until: w.tick + TICKS_PER_SEASON,
       };
       other.offers.push(offer);
-      w.log(other, 'info', `${who} (${t.name}): ${kind === 'province' ? `предлагает ${cmd.price} монет за вашу провинцию` : OFFER_TEXT[kind]}`, provObj ?? hallOf(t));
+      w.log(other, 'info', `${who} (${t.name}): ${kind === 'province' ? `предлагает ${cmd.price} монет за вашу провинцию` : kind === 'aid' ? `просит помощи: ${amountLabel(cmd.res!, cmd.n!)}` : OFFER_TEXT[kind]}`, provObj ?? hallOf(t));
       return null;
     }
     case 'accept':
@@ -85,6 +115,13 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
       }
       if (cmd.act === 'reject') {
         t.offers = t.offers.filter((o) => o.id !== offer.id);
+        if (offer.kind === 'demand') {
+          // Отказ притязанию охлаждает отношения и портит репутацию притязателя
+          other.rep -= 3;
+          if (rel === 'ally') setRel(t, other, 'friend');
+          else if (rel === 'friend') setRel(t, other, 'neutral');
+        }
+        if (offer.kind === 'aid' && (rel === 'friend' || rel === 'ally')) t.rep -= 2;
         w.log(other, 'info', `${who} (${t.name}): отклонил ${offer.kind === 'province' ? 'предложение о выкупе провинции' : OFFER_TEXT[offer.kind]}`, hallOf(t));
         return null;
       }
@@ -109,6 +146,34 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
         w.log(t, 'info', `Город ${other.name} выкупил вашу провинцию за ${offer.price} монет`, w.map.provinces[p]);
         return null;
       }
+      if (offer.kind === 'demand') {
+        // Принимает владелец (t), провинция уходит притязателю (other) бесплатно
+        const p = offer.prov!;
+        if (w.provOwner[p] !== t.id) { purgeOffers(w, t.id, other.id); return 'Провинция уже не принадлежит городу'; }
+        if (hallProvinceOf(w, t.id) === p || !provinceFree(w, p)) { purgeOffers(w, t.id, other.id); return 'Эту землю уже нельзя отдать'; }
+        if (!borders(w, p, other.id)) return 'Провинция больше не граничит с землёй притязателя';
+        w.provOwner[p] = other.id;
+        other.claimed++;
+        w.ch.provinces = true;
+        purgeOffers(w, t.id, other.id);
+        w.log(other, 'good', `Город ${t.name} уступил вам провинцию по притязанию`, w.map.provinces[p]);
+        w.log(t, 'info', `Притязание города ${other.name}: провинция отошла ему`, w.map.provinces[p]);
+        return null;
+      }
+      if (offer.kind === 'aid') {
+        // Просил other, помогает t
+        const res = offer.res!;
+        const n = offer.amount!;
+        if (res === 'gold' && t.gold < n) return `Нужно ${n} монет`;
+        if (res !== 'gold' && avail(t, res) < n) return `На складе не хватает: ${RESOURCES[res].name.toLowerCase()}`;
+        if (!canReceive(w, other, res, n)) return 'Городу не поместится на складе';
+        sendStock(t, other, res, n);
+        if (rel === 'friend' || rel === 'ally') t.rep += Math.min(3, Math.floor(valueOf(res, n) / 150));
+        purgeOffers(w, t.id, other.id);
+        w.log(other, 'good', `Город ${t.name} прислал помощь: ${amountLabel(res, n)}`, hallOf(t));
+        w.log(t, 'good', `${who}: отправлена помощь городу ${other.name} — ${amountLabel(res, n)}`, hallOf(other));
+        return null;
+      }
       if (offer.kind === 'friend') setRel(t, other, 'friend');
       if (offer.kind === 'ally') {
         setRel(t, other, 'ally');
@@ -131,6 +196,20 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
       if (!offer) return 'Нет такого предложения';
       other.offers = other.offers.filter((o) => o.id !== offer.id);
       w.log(other, 'info', `${t.name} отозвал своё предложение`, hallOf(t));
+      return null;
+    }
+    case 'gift': {
+      const res = cmd.res;
+      if (res !== 'gold' && !isRes(res)) return 'Неверный подарок';
+      if (!int(cmd.n) || cmd.n < 1 || cmd.n > 100_000) return 'Неверное количество';
+      const n = cmd.n;
+      if (res === 'gold' && t.gold < n) return `Нужно ${n} монет`;
+      if (res !== 'gold' && avail(t, res) < n) return `На складе не хватает: ${RESOURCES[res].name.toLowerCase()}`;
+      if (!canReceive(w, other, res, n)) return 'Городу не поместится на складе';
+      sendStock(t, other, res, n);
+      if (rel === 'friend' || rel === 'ally') t.rep += Math.min(3, Math.floor(valueOf(res, n) / 150));
+      w.log(other, 'good', `${t.name} прислал подарок: ${amountLabel(res, n)}`, hallOf(t));
+      w.log(t, 'good', `${who}: подарок городу ${other.name} — ${amountLabel(res, n)}`, hallOf(other));
       return null;
     }
     case 'break': {
