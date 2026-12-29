@@ -606,26 +606,38 @@ describe('дружины и штурм провинций', () => {
     expect(run(w, t, { k: 'army', act: 'form', n: 99 }, 'тест')).toBeTruthy();
   });
 
-  it('приказы: штурм нейтральной земли разрешён, столичной и дружественной — нет', () => {
+  it('приказы: штурм только после объявления войны; в войне разрешена и столица', () => {
     const { w, a, b } = twoSettled('дружина-приказ');
     const p = borderProv(w, a, b);
     a.res.tools = 10;
     run(w, a, { k: 'army', act: 'form', n: 3 }, 'тест');
     const army = [...w.armies.values()][0];
-    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeNull();
+    const order = (prov: number) => run(w, a, { k: 'army', act: 'target', id: army.id, prov }, 'тест');
+    // Нейтральная земля без войны — нельзя
+    expect(order(p)).toBeTruthy();
+    // Объявлена война — штурм разрешён, включая столичную провинцию
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('war');
+    expect(order(p)).toBeNull();
     const hallB = w.buildings.get(b.hall)!;
     const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
-    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: hallProv }, 'тест')).toBeTruthy();
+    expect(order(hallProv)).toBeNull();
+    // Мир возвращает запрет
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'peace' }, 'тест')).toBeNull();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('neutral');
+    expect(order(p)).toBeTruthy();
+    // Дружба и перемирие штурм тоже запрещают, свою землю оборонять можно всегда
     run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'friend' }, 'тест');
     run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
-    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeTruthy();
+    expect(order(p)).toBeTruthy();
     run(w, a, { k: 'diplo', to: b.id, act: 'break' }, 'тест');
     run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'truce' }, 'тест');
     run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
-    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeTruthy();
-    // Своя земля под оборону — всегда можно
+    expect(order(p)).toBeTruthy();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeTruthy();
     const own = w.map.provinces.find((q) => w.provOwner[q.id] === a.id)!.id;
-    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: own }, 'тест')).toBeNull();
+    expect(order(own)).toBeNull();
   });
 
   it('дружина захватывает беззащитную провинцию; репутация захватчика падает', () => {
@@ -635,6 +647,7 @@ describe('дружины и штурм провинций', () => {
     a.res.berries += 400;
     expect(run(w, a, { k: 'army', act: 'form', n: 6 }, 'тест')).toBeNull();
     const army = [...w.armies.values()][0];
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeNull();
     expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeNull();
     let steps = 0;
     while (w.provOwner[p] !== a.id && steps < 40000) {
@@ -642,7 +655,7 @@ describe('дружины и штурм провинций', () => {
       steps++;
     }
     expect(w.provOwner[p]).toBe(a.id);
-    expect(a.rep).toBe(-6);
+    expect(a.rep).toBe(-9); // война с нейтралом −3, захват −6
     expect(w.armies.get(army.id)?.members.length ?? 0).toBeGreaterThan(0);
   });
 
@@ -676,6 +689,7 @@ describe('дружины и штурм провинций', () => {
     a.res.berries += 400;
     expect(run(w, a, { k: 'army', act: 'form', n: 3 }, 'тест')).toBeNull();
     const army = [...w.armies.values()].find((x) => x.town === a.id)!;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeNull();
     expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeNull();
     let steps = 0;
     while (w.armies.has(army.id) && steps < 40000) {
@@ -684,6 +698,46 @@ describe('дружины и штурм провинций', () => {
     }
     expect(w.provOwner[p]).toBe(b.id);
     expect(w.buildings.has(tw.id)).toBe(true);
+  });
+
+  it('война с союзником роняет репутацию на 15; мир возвращает нейтралитет', () => {
+    const { w, a, b } = twoSettled('война-мир');
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('war');
+    expect(relOf(b, a.id)).toBe('war');
+    expect(a.rep).toBe(-15);
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeTruthy();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'break' }, 'тест')).toBeTruthy();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'friend' }, 'тест')).toBeTruthy();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'propose', kind: 'peace' }, 'тест')).toBeNull();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'accept', offer: a.offers[0].id }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('neutral');
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'peace' }, 'тест')).toBeTruthy();
+  });
+
+  it('захват столицы в войне уничтожает город целиком', () => {
+    const { w, a, b } = twoSettled('война-столица');
+    a.res.tools = 10;
+    a.res.berries += 400;
+    expect(run(w, a, { k: 'army', act: 'form', n: 7 }, 'тест')).toBeNull();
+    const army = [...w.armies.values()][0];
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'war' }, 'тест')).toBeNull();
+    const hallB = w.buildings.get(b.hall)!;
+    const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: hallProv }, 'тест')).toBeNull();
+    let steps = 0;
+    while (w.towns.has(b.id) && steps < 80000) {
+      step(w);
+      steps++;
+    }
+    expect(w.towns.has(b.id)).toBe(false);
+    expect(w.provOwner[hallProv]).toBe(a.id);
+    expect(w.provOwner.filter((o) => o === b.id)).toHaveLength(0);
+    expect([...w.citizensOf(b.id)]).toHaveLength(0);
+    expect([...w.armies.values()].filter((x) => x.town === b.id)).toHaveLength(0);
+    expect(relOf(a, b.id)).toBe('neutral');
   });
 });
 

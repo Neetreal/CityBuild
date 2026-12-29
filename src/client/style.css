@@ -309,6 +309,7 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .rel-badge.rel-friend { color: #9ccb6b; }
 .rel-badge.rel-ally { background: var(--gold); color: #2a1709; box-shadow: none; }
 .rel-badge.rel-truce { color: #a9d3f2; }
+.rel-badge.rel-war { background: #8f2f23; color: #ffe9e2; box-shadow: none; }
 .rel-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
 .rel-prov { max-width: 240px; height: 34px; }
 .rel-price { width: 92px; height: 34px; }

@@ -508,7 +508,7 @@ function TownSheet({ t }: { t: TownView }) {
 }
 
 /** Человеческие названия отношений между городами. */
-const REL_NAMES: Record<RelState, string> = { neutral: 'Нейтралитет', friend: 'Дружба', ally: 'Союз', truce: 'Перемирие' };
+const REL_NAMES: Record<RelState, string> = { neutral: 'Нейтралитет', friend: 'Дружба', ally: 'Союз', truce: 'Перемирие', war: 'Война' };
 
 /** Земля одной строкой для выкупа: размер и плодородие. */
 function provLabel(id: number) {
@@ -523,6 +523,7 @@ function offerText(o: DiploOffer, towns: Map<number, TownView>) {
   if (o.kind === 'province') return `Выкуп: ${o.price} монет за ${provLabel(o.prov ?? -1)}`;
   if (o.kind === 'demand') return `Притязание на ${provLabel(o.prov ?? -1)}`;
   if (o.kind === 'aid') return `Просьба: ${o.amount ?? 0} ${o.res === 'gold' ? 'монет' : o.res ? RESOURCES[o.res].name : ''}`;
+  if (o.kind === 'peace') return `Мир городу ${other ?? ''}`;
   return o.kind === 'friend' ? `Предложение дружбы городу ${other ?? ''}` : o.kind === 'ally' ? `Предложение союза городу ${other ?? ''}` : `Предложение перемирия городу ${other ?? ''}`;
 }
 
@@ -543,7 +544,7 @@ function Relations({ t }: { t: TownView }) {
             <div class="rel-row" key={o.id}>
               <p>
                 <b>{towns.get(o.from)?.name ?? 'Город'}</b>{' '}
-                {o.kind === 'province' ? `хочет выкупить вашу ${provLabel(o.prov ?? -1)} за ${o.price} монет` : o.kind === 'demand' ? `требует ${provLabel(o.prov ?? -1)} (отказ испортит отношения)` : o.kind === 'aid' ? `просит ${o.amount ?? 0} ${o.res === 'gold' ? 'монет' : o.res ? RESOURCES[o.res].name : ''} помощи` : o.kind === 'friend' ? 'предлагает дружбу' : o.kind === 'ally' ? 'предлагает союз' : 'предлагает перемирие на год'}
+                {o.kind === 'province' ? `хочет выкупить вашу ${provLabel(o.prov ?? -1)} за ${o.price} монет` : o.kind === 'demand' ? `требует ${provLabel(o.prov ?? -1)} (отказ испортит отношения)` : o.kind === 'aid' ? `просит ${o.amount ?? 0} ${o.res === 'gold' ? 'монет' : o.res ? RESOURCES[o.res].name : ''} помощи` : o.kind === 'peace' ? 'предлагает заключить мир' : o.kind === 'friend' ? 'предлагает дружбу' : o.kind === 'ally' ? 'предлагает союз' : 'предлагает перемирие на год'}
               </p>
               <div class="rel-actions">
                 <button class="btn main thin" onClick={() => command({ k: 'diplo', to: o.from, act: 'accept', offer: o.id })}>Принять</button>
@@ -578,31 +579,30 @@ function Relations({ t }: { t: TownView }) {
 function Squads({ t, towns }: { t: TownView; towns: Map<number, TownView> }) {
   const g = S.game.now;
   const n = useSignal(5);
-  // Цели приказа: свои провинции и нестоличные провинции нейтральных городов
-  const targets = useMemo(() => {
-    if (!g) return [];
-    const out: { prov: number; label: string }[] = [];
+  // Цели приказа: свои провинции и провинции воюющих городов (столицу тоже можно).
+  // Без мемоизации: отношения меняются прямо в открытой панели при том же объекте игры.
+  const targets: { prov: number; label: string }[] = [];
+  if (g) {
     for (const p of g.map.provinces) {
       const owner = g.provOwner[p.id];
       if (owner === t.id) {
-        out.push({ prov: p.id, label: `${provLabel(p.id)} (ваша)` });
+        targets.push({ prov: p.id, label: `${provLabel(p.id)} (ваша)` });
         continue;
       }
-      if (owner < 0 || (t.rel[owner] ?? 'neutral') !== 'neutral') continue;
+      if (owner <= 0) continue;
+      if ((t.rel[owner] ?? 'neutral') !== 'war') continue;
       const hall = [...g.buildings.values()].find((b) => b.k === 'townhall' && b.t === owner);
       const hallProv = hall ? g.map.province[g.map.size * (hall.y + 2) + (hall.x + 2)] : -1;
-      if (p.id === hallProv) continue;
-      out.push({ prov: p.id, label: `${provLabel(p.id)} · ${towns.get(owner)?.name ?? 'Город'}` });
+      targets.push({ prov: p.id, label: `${provLabel(p.id)} · ${towns.get(owner)?.name ?? 'Город'}${p.id === hallProv ? ' — столица!' : ''}` });
     }
-    return out;
-  }, [g, t.id]);
+  }
   return (
     <>
       <div class="rel-actions">
         <input class="rel-price" type="number" min={1} max={30} value={n.value} aria-label="Число дружинников" onInput={(e) => (n.value = Math.max(0, Math.min(30, Math.floor(Number(e.currentTarget.value) || 0))))} />
         <button class="btn main thin" disabled={n.value < 1} onClick={() => command({ k: 'army', act: 'form', n: n.value })}>Сформировать дружину</button>
       </div>
-      <p class="dim">Дружина живёт лагерем: ест из запасов города и получает жалованье каждый сезон, голодная — разбегается. Снаряжение — инструменты со склада: вооружённый воин вдвое сильнее. Своя провинция в приказе — оборона, чужая нейтральная — штурм: беззащитный захватят через три раунда боя.</p>
+      <p class="dim">Дружина живёт лагерем: ест из запасов города и получает жалованье каждый сезон, голодная — разбегается. Снаряжение — инструменты со склада: вооружённый воин вдвое сильнее. Своя провинция в приказе — оборона, вражеская (город воюет с вами) — штурм, столицу врага тоже можно: беззащитный захватят через три раунда боя, а павшая столица уносит весь город.</p>
       {t.armies.map((a) => <SquadRow key={a.id} a={a} targets={targets} />)}
       {t.armies.length === 0 && <p class="dim">Дружин пока нет. Для похода нужны взрослые жители и ноги: дружина дойдёт только по своей земле, через воду без мостов не переправится.</p>}
     </>
@@ -657,7 +657,7 @@ function RelRow({ t, o }: { t: TownView; o: TownView }) {
   const askRes = useSignal<Res | 'gold'>('gold');
   const chosen = candidates.some((p) => p.id === prov.value) ? prov.value : (candidates[0]?.id ?? -1);
   const truceLeft = Math.ceil(((t.truceUntil[o.id] ?? 0) - S.tick.value) / TICKS_PER_SEASON);
-  const propose = (kind: 'friend' | 'ally' | 'truce') => command({ k: 'diplo', to: o.id, act: 'propose', kind });
+  const propose = (kind: 'friend' | 'ally' | 'truce' | 'peace') => command({ k: 'diplo', to: o.id, act: 'propose', kind });
   return (
     <div class="rel-row">
       <div class="rel-head">
@@ -672,16 +672,24 @@ function RelRow({ t, o }: { t: TownView; o: TownView }) {
             <button class="btn thin" onClick={() => propose('friend')}>Предложить дружбу</button>
             <button class="btn thin" onClick={() => propose('ally')}>Предложить союз</button>
             <button class="btn thin" onClick={() => propose('truce')}>Перемирие на год</button>
+            <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'war' })}>Объявить войну</button>
           </>
         )}
         {rel === 'friend' && (
           <>
             <button class="btn thin" onClick={() => propose('ally')}>Предложить союз</button>
             <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'break' })}>Разорвать дружбу</button>
+            <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'war' })}>Объявить войну</button>
           </>
         )}
-        {rel === 'ally' && <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'break' })}>Разорвать союз</button>}
-        {rel !== 'truce' && candidates.length > 0 && (
+        {rel === 'ally' && (
+          <>
+            <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'break' })}>Разорвать союз</button>
+            <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'war' })}>Объявить войну</button>
+          </>
+        )}
+        {rel === 'war' && <button class="btn main thin" onClick={() => propose('peace')}>Предложить мир</button>}
+        {rel !== 'truce' && rel !== 'war' && candidates.length > 0 && (
           <>
             <select class="rel-prov" aria-label={`Земля города ${o.name}`} value={chosen} onChange={(e) => (prov.value = Number(e.currentTarget.value))}>
               {candidates.map((p) => <option key={p.id} value={p.id}>{provLabel(p.id)}</option>)}

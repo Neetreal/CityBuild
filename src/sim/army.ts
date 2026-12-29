@@ -4,7 +4,7 @@ import { ADULT_AGE, seasonOf } from '../shared/config';
 import { idx, walkable } from '../shared/placement';
 import { FOODS } from '../shared/resources';
 import { abort, setPlan } from './citizens';
-import { razeBuilding } from './towns';
+import { razeBuilding, removeCitizen } from './towns';
 import { provinceDefense, relOf, type Army, type Citizen, type Town, type World } from './world';
 
 /** Раунд боя, шагов симуляции. */
@@ -125,8 +125,7 @@ export function orderArmy(w: World, t: Town, id: number, prov: number): string |
     if (!other) return 'Нет такого города';
     const rel = relOf(t, owner);
     if (rel === 'truce') return 'Во время перемирия штурмовать нельзя';
-    if (rel === 'friend' || rel === 'ally') return `Сначала разорвите отношения с городом ${other.name}`;
-    if (hallProvOf(w, owner) === prov) return 'Землю под ратушей врага штурмом не взять';
+    if (rel !== 'war') return `Сначала объявите войну городу ${other.name}`;
   }
   const hall = w.buildings.get(t.hall)!;
   if (w.regionAt(p.x, p.y) !== w.regionAt(...w.door(hall))) return 'Дружина не дойдёт: между вами вода, а кораблей нет';
@@ -246,6 +245,8 @@ function resolve(w: World, a: Army) {
 /** Провинция захвачена: постройки снесены, владелец сменился, репутация штурмовавшего пала. */
 function capture(w: World, a: Army, prov: number, defTown: Town) {
   const atkTown = w.towns.get(a.town)!;
+  // Флаг столицы — до сноса построек: с ратушей спрашивать уже некого
+  const isHall = prov === hallProvOf(w, defTown.id);
   for (const b of [...w.buildings.values()]) {
     if (b.town !== defTown.id || w.map.province[idx(b.x, b.y)] !== prov) continue;
     if (b.kind === 'tower') defTown.res.tools += b.equip;
@@ -269,6 +270,24 @@ function capture(w: World, a: Army, prov: number, defTown: Town) {
   }
   w.log(atkTown, 'good', `Дружина захватила провинцию города ${defTown.name}`, w.map.provinces[prov]);
   w.log(defTown, 'bad', `Город ${atkTown.name} захватил вашу провинцию`, w.map.provinces[prov]);
+  // Столичная провинция — не просто земля: с ратушей пал и сам город
+  if (isHall) destroyTown(w, defTown);
+}
+
+/** Город уничтожен войной: здания снесены, жители погибли, дружины распались, земля стала свободной. */
+export function destroyTown(w: World, t: Town) {
+  for (const b of [...w.buildingsOf(t.id)]) razeBuilding(w, b);
+  for (const c of [...w.citizensOf(t.id)]) removeCitizen(w, c);
+  for (const a of [...w.armies.values()]) if (a.town === t.id) w.armies.delete(a.id);
+  for (const o of w.towns.values()) {
+    if (o.id === t.id) continue;
+    delete o.rel[t.id];
+    delete o.truceUntil[t.id];
+    o.offers = o.offers.filter((x) => x.from !== t.id && x.to !== t.id);
+  }
+  for (let i = 0; i < w.provOwner.length; i++) if (w.provOwner[i] === t.id) w.provOwner[i] = 0;
+  w.towns.delete(t.id);
+  w.ch.provinces = true;
 }
 
 /** Шаг всех дружин: чистка списков, снабжение, походные планы и бои. */

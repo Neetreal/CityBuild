@@ -78,10 +78,10 @@ export interface HappyParts {
 }
 
 /** Отношения между городами: нейтралитет, дружба, союз, перемирие. */
-export type RelState = 'neutral' | 'friend' | 'ally' | 'truce';
+export type RelState = 'neutral' | 'friend' | 'ally' | 'truce' | 'war';
 
 /** Что можно предложить другому городу. */
-export type OfferKind = 'friend' | 'ally' | 'truce' | 'province' | 'demand' | 'aid';
+export type OfferKind = 'friend' | 'ally' | 'truce' | 'province' | 'demand' | 'aid' | 'peace';
 
 /** Дипломатическое предложение: живёт на городе-адресате до решения или истечения. */
 export interface DiploOffer {
@@ -218,7 +218,7 @@ export type Command =
   | { k: 'minfree'; n: number }
   | { k: 'rename'; name: string }
   /** Политика между городами: предложить, принять, отклонить, отозвать, разорвать отношения или подарить помощь городу to. */
-  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break' | 'gift'; kind?: OfferKind; offer?: number; prov?: number; price?: number; res?: Res | 'gold'; n?: number }
+  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break' | 'gift' | 'war'; kind?: OfferKind; offer?: number; prov?: number; price?: number; res?: Res | 'gold'; n?: number }
   | { k: 'army'; act: 'form' | 'disband' | 'target'; n?: number; id?: number; prov?: number };
 
 /** Биты для команды mark. */
