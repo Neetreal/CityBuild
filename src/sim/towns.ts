@@ -272,6 +272,21 @@ function manage(w: World, t: Town) {
   assignHomes(w, t, people);
   if (t.toolDebt) handOutTools(t);
   assignJobs(w, t, adults);
+  // Стражу башен снаряжают инструментами со склада; ушедшую смену разоружают обратно
+  for (const b of w.buildingsOf(t.id)) {
+    if (b.kind !== 'tower' || !b.done) continue;
+    const g = Math.min(b.staff.length, b.want);
+    if (b.equip > g) {
+      t.res.tools += b.equip - g;
+      b.equip = g;
+      w.touch(b);
+    }
+    while (b.equip < g && t.res.tools > 0) {
+      t.res.tools--;
+      b.equip++;
+      w.touch(b);
+    }
+  }
 
   t.variety = FOODS.filter((f) => t.res[f] >= Math.max(5, people.length * 0.4)).length;
   const sum = { food: 0, home: 0, heat: 0, fun: 0, all: 0 };

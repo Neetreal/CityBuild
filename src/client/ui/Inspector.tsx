@@ -34,7 +34,7 @@ const years = (n: number) => `${n} ${plural(n, 'год', 'года', 'лет')}`
 const ACTS: Record<Act, string> = {
   idle: 'Свободен', walk: 'Идёт', cut: 'Рубит дерево', pick: 'Собирает ягоды', dig: 'Копает', fish: 'Рыбачит', hunt: 'Охотится',
   plant: 'Сажает дерево', sow: 'Сеет', reap: 'Жнёт', haul: 'Несёт груз', build: 'Строит', craft: 'Мастерит', teach: 'Учит', serve: 'Разливает эль',
-  trade: 'Торгует', eat: 'Обедает', rest: 'Отдыхает', warm: 'Греется', fun: 'Веселится', arrive: 'Прибывает в город',
+  trade: 'Торгует', guard: 'Стоит на страже', eat: 'Обедает', rest: 'Отдыхает', warm: 'Греется', fun: 'Веселится', arrive: 'Прибывает в город',
 };
 
 /** Что с этим делать. */
@@ -114,6 +114,7 @@ function BuildingCard({ b, t }: { b: BuildingView; t: TownView }) {
       {b.done && b.k === 'house' && <House b={b} t={t} n={inside.length} />}
       {b.done && b.k === 'tradepost' && <button class="btn main" onClick={() => (S.panel.value = 'trade')}>Открыть торговлю</button>}
       {b.done && b.k === 'school' && <button class="btn" onClick={() => (S.panel.value = 'science')}>Открыть науку</button>}
+      {b.done && b.k === 'tower' && <Tower b={b} t={t} />}
       {b.done && !!d.cap && <button class="btn" onClick={() => (S.panel.value = 'stock')}>Посмотреть запасы</button>}
       {b.done && b.k === 'townhall' && <Hall b={b} t={t} />}
       {(made.length > 0 || prev.length > 0) && (
@@ -152,6 +153,19 @@ function BuildingCard({ b, t }: { b: BuildingView; t: TownView }) {
         </footer>
       )}
     </aside>
+  );
+}
+
+/** Сторожевая башня: стража, снаряжение и оборона провинции. */
+function Tower({ b, t }: { b: BuildingView; t: TownView }) {
+  const eq = Math.min(b.equip, b.staff);
+  const def = 2 + eq * 3 + (b.staff - eq);
+  return (
+    <>
+      <p>Снаряжение стражи: <b>{eq}</b> из {b.staff} — каждому стражнику нужен инструмент; без него стражник втрое слабее.</p>
+      {b.staff > eq && t.res.tools <= 0 && <p class="warn">На складе нет инструментов: их куёт кузница из железа.</p>}
+      <p>Оборона провинции с башней: <b>+{def}</b>. Соседи видят силу ваших башен в «Отношениях».</p>
+    </>
   );
 }
 

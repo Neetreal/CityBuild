@@ -7,7 +7,7 @@ import type { BuildingView } from '../src/shared/protocol';
 
 const view = (patch: Partial<BuildingView>): BuildingView => ({
   id: 7, k: 'lumberjack', t: 1, x: 10, y: 12, r: 0, done: true, p: 1,
-  got: {}, lvl: 1, want: 2, staff: 0, folk: 0, in: {}, out: {},
+  got: {}, lvl: 1, want: 2, staff: 0, equip: 0, folk: 0, in: {}, out: {},
   st: 'ok', prio: false, warm: true, charm: 0, made: {}, madePrev: {},
   ...patch,
 });

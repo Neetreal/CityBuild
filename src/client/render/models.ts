@@ -1073,11 +1073,45 @@ const carpenter: Make = (k) => {
   return { smoke: [chimney(k, -1.05, -0.62, 0.95, 1.65, C.stone, 0.12)] };
 };
 
+const tower: Make = (k) => {
+  // Сторожевая вышка: четыре сваи с обвязкой, лестница, изба на площадке, флаг
+  for (const x of [-0.55, 0.55]) for (const z of [-0.55, 0.55]) k.box(0.15, 1.5, 0.15, x, 0.75, z, C.logDark);
+  for (const y of [0.45, 0.95]) {
+    k.box(1.25, 0.08, 0.08, 0, y, 0.55, C.logDark);
+    k.box(1.25, 0.08, 0.08, 0, y, -0.55, C.logDark);
+    k.box(0.08, 0.08, 1.25, 0.55, y, 0, C.logDark);
+    k.box(0.08, 0.08, 1.25, -0.55, y, 0, C.logDark);
+  }
+  for (let i = 0; i < 6; i++) k.box(0.52, 0.05, 0.17, 0, 0.3 + i * 0.24, 0.82 - i * 0.12, C.plank);
+  k.box(1.72, 0.09, 1.72, 0, 1.52, 0, C.plankDark);
+  // Ограждение площадки, спереди разрыв под лестницу
+  k.at(0, 1.56, 0, () => {
+    fence(k, -0.82, 0.82, -0.3, 0.82, { h: 0.34, color: C.logPale, step: 0.18 });
+    fence(k, 0.3, 0.82, 0.82, 0.82, { h: 0.34, color: C.logPale, step: 0.18 });
+    fence(k, -0.82, 0.82, -0.82, -0.82, { h: 0.34, color: C.logPale, step: 0.18 });
+    fence(k, 0.82, 0.82, 0.82, -0.82, { h: 0.34, color: C.logPale, step: 0.18 });
+    fence(k, -0.82, -0.82, 0.82, -0.82, { h: 0.34, color: C.logPale, step: 0.18 });
+  });
+  // Избушка стражи на площадке
+  k.at(0, 1.56, -0.28, () => {
+    cabin(k, { w: 1.3, d: 0.95, h: 0.6, y: 0.02, color: C.logPale });
+    roof(k, { w: 1.3, d: 0.95, h: 0.48, y: 0.64, over: 0.16, style: 'plank' });
+    door(k, 0.3, 0.03, 0.52, 0, { h: 0.4, w: 0.36 });
+    win(k, -0.32, 0.28, 0.52, 0, { w: 0.18, h: 0.18, frame: C.trim });
+  });
+  // Шест с флагом, бочка и поленница у основания
+  k.box(0.05, 0.95, 0.05, 0.68, 2.05, -0.68, C.logDark);
+  k.box(0.44, 0.25, 0.02, 0.92, 2.38, -0.68, '#c8402f', { vary: 0.05 });
+  barrel(k, -0.78, 0.66);
+  logPile(k, 0.8, 0.62, 3, 0.5, 0.06);
+  return {};
+};
+
 const MAKE: Record<Kind, Make[]> = {
   townhall: [hall1, hall2, hall3, hall4], house: [house1, house2, house3], warehouse: [warehouse], garden: [garden], school: [school],
   tavern: [tavern], tradepost: [tradepost], gatherer: [gatherer], fisher: [fisher], hunter: [hunter], field: [field],
   mill: [mill], bakery: [bakery], coop: [coop], cattle: [cattle], lumberjack: [lumberjack], forester: [forester], quarry: [quarry], claypit: [claypit],
-  mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy], carpenter: [carpenter],
+  mine: [mine], charcoal: [charcoal], potter: [potter], brewery: [brewery], smelter: [smelter], smithy: [smithy], carpenter: [carpenter], tower: [tower],
 };
 
 export const HOUSE_VARIANTS = 3;

@@ -88,6 +88,8 @@ export interface Building {
   plots: number[];
   made: ResMap;
   madePrev: ResMap;
+  /** Стражников со снаряжением — только у сторожевой башни: инструмент выдан стражнику в руки. */
+  equip: number;
   /** Брони: пересчитываются по планам жителей и не сохраняются. */
   inc: ResMap;
   outRsv: ResMap;
@@ -287,7 +289,7 @@ export const newBuilding = (id: number, kind: Kind, town: number, x: number, y: 
   staff: [], folk: [], in: {}, out: {}, status: 'ok', prio: false,
   fuel: 0, warm: true, charm: 0, lack: 0,
   crop: 'turnip', plots: kind === 'field' ? new Array(BUILDINGS.field.w * BUILDINGS.field.h).fill(0) : [],
-  made: {}, madePrev: {}, inc: {}, outRsv: {}, crew: 0,
+  made: {}, madePrev: {}, equip: 0, inc: {}, outRsv: {}, crew: 0,
 });
 
 export const newTown = (id: number, name: string, color: string, tick: number): Town => ({
@@ -321,6 +323,28 @@ export function setRel(a: Town, b: Town, rel: RelState) {
 
 /** Свободно на складе с учётом брони. */
 export const avail = (t: Town, r: Res) => Math.floor(t.res[r] - (t.rsv[r] ?? 0));
+
+/** Оборона одной готовой башни: остов всегда держит немного, стражник без снаряжения — единицу, со снаряжением — три. */
+export function towerDefense(b: Building): number {
+  if (!b.done || b.kind !== 'tower') return 0;
+  const g = b.staff.length;
+  const e = Math.min(b.equip, g);
+  return 2 + e * 3 + (g - e);
+}
+
+/** Оборона провинции: башни, стоящие на её земле. */
+export function provinceDefense(w: World, prov: number): number {
+  let n = 0;
+  for (const b of w.buildings.values()) if (b.kind === 'tower' && w.map.province[idx(b.x, b.y)] === prov) n += towerDefense(b);
+  return n;
+}
+
+/** Суммарная оборона всех башен города — сила, которую видят соседи. */
+export function townDefense(w: World, t: Town): number {
+  let n = 0;
+  for (const b of w.buildingsOf(t.id)) n += towerDefense(b);
+  return n;
+}
 
 export function storageCap(w: World, t: Town): number {
   let cap = 0;

@@ -310,6 +310,8 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
       const b = own(cmd.id);
       if (!b) return 'Это не ваше здание';
       if (b.kind === 'townhall') return 'Ратушу снести нельзя';
+      // Снаряжение стражи сносят вместе с башней — инструменты возвращаются на склад
+      if (b.kind === 'tower') t.res.tools += b.equip;
       razeBuilding(w, b);
       w.log(t, 'info', `${who}: снос — ${BUILDINGS[b.kind].name.toLowerCase()}`, b);
       return null;
