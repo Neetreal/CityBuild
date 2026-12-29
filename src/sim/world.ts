@@ -58,6 +58,10 @@ export interface Citizen {
   fun: number;
   hp: number;
   in: number;
+  /** Дружина, в которой служит житель; 0 — не служит. */
+  army: number;
+  /** Выдан ли воину инструмент со склада города. */
+  armyEquip: boolean;
 }
 
 export interface Building {
@@ -90,6 +94,8 @@ export interface Building {
   madePrev: ResMap;
   /** Стражников со снаряжением — только у сторожевой башни: инструмент выдан стражнику в руки. */
   equip: number;
+  /** Прочность башни под штурмом; у остальных зданий не используется. */
+  hp: number;
   /** Брони: пересчитываются по планам жителей и не сохраняются. */
   inc: ResMap;
   outRsv: ResMap;
@@ -141,6 +147,24 @@ export interface Town {
   rep: number;
 }
 
+/** Дружина: отряд жителей одного города с приказом на провинцию. */
+export interface Army {
+  id: number;
+  town: number;
+  /** Жители-воины по номерам; погибшие и ушедшие вычищаются каждый шаг армии. */
+  members: number[];
+  /** Провинция-цель похода или обороны; −1 — стойбище, дружина дома. */
+  target: number;
+  /** Раундов подряд провинция без обороны под штурмом: после трёх — захват. */
+  progress: number;
+  /** Штурм уже оплакивали по соседям: не спамить журналом каждый раунд. */
+  alerted: boolean;
+  /** Сезон, когда дружина последний раз ела из запасов города. */
+  season: number;
+  /** Клетки приказа: точки сбора воинов в провинции-цели. */
+  tiles: number[];
+}
+
 /** Что изменилось с прошлой отправки клиентам. */
 export class Changes {
   tiles = new Set<number>();
@@ -180,6 +204,7 @@ export class World implements Grid {
   towns = new Map<number, Town>();
   buildings = new Map<number, Building>();
   citizens = new Map<number, Citizen>();
+  armies = new Map<number, Army>();
   /** Множитель цены на общем рынке. */
   market: Record<Res, number>;
   rng: Rng;
@@ -289,7 +314,7 @@ export const newBuilding = (id: number, kind: Kind, town: number, x: number, y: 
   staff: [], folk: [], in: {}, out: {}, status: 'ok', prio: false,
   fuel: 0, warm: true, charm: 0, lack: 0,
   crop: 'turnip', plots: kind === 'field' ? new Array(BUILDINGS.field.w * BUILDINGS.field.h).fill(0) : [],
-  made: {}, madePrev: {}, equip: 0, inc: {}, outRsv: {}, crew: 0,
+  made: {}, madePrev: {}, equip: 0, hp: kind === 'tower' ? 30 : 0, inc: {}, outRsv: {}, crew: 0,
 });
 
 export const newTown = (id: number, name: string, color: string, tick: number): Town => ({
@@ -324,10 +349,16 @@ export function setRel(a: Town, b: Town, rel: RelState) {
 /** Свободно на складе с учётом брони. */
 export const avail = (t: Town, r: Res) => Math.floor(t.res[r] - (t.rsv[r] ?? 0));
 
-/** Оборона одной готовой башни: остов всегда держит немного, стражник без снаряжения — единицу, со снаряжением — три. */
-export function towerDefense(b: Building): number {
+/** Оборона одной готовой башни: остов всегда держит немного, стражник без снаряжения — единицу, со снаряжением — три.
+ * Считаются стражники, которые физически на земле башни: идущий на смену ещё не держит оборону. */
+export function towerDefense(w: World, b: Building): number {
   if (!b.done || b.kind !== 'tower') return 0;
-  const g = b.staff.length;
+  const tp = w.map.province[idx(b.x, b.y)];
+  let g = 0;
+  for (const id of b.staff) {
+    const c = w.citizens.get(id);
+    if (c && w.map.province[idx(Math.round(c.x), Math.round(c.y))] === tp) g++;
+  }
   const e = Math.min(b.equip, g);
   return 2 + e * 3 + (g - e);
 }
@@ -335,14 +366,14 @@ export function towerDefense(b: Building): number {
 /** Оборона провинции: башни, стоящие на её земле. */
 export function provinceDefense(w: World, prov: number): number {
   let n = 0;
-  for (const b of w.buildings.values()) if (b.kind === 'tower' && w.map.province[idx(b.x, b.y)] === prov) n += towerDefense(b);
+  for (const b of w.buildings.values()) if (b.kind === 'tower' && w.map.province[idx(b.x, b.y)] === prov) n += towerDefense(w, b);
   return n;
 }
 
 /** Суммарная оборона всех башен города — сила, которую видят соседи. */
 export function townDefense(w: World, t: Town): number {
   let n = 0;
-  for (const b of w.buildingsOf(t.id)) n += towerDefense(b);
+  for (const b of w.buildingsOf(t.id)) n += towerDefense(w, b);
   return n;
 }
 

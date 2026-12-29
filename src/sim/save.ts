@@ -3,7 +3,7 @@ import { mapSize, setSize } from '../shared/config';
 import { PROV_S_OLD } from '../shared/worldgen';
 import { restoreReservations } from './citizens';
 import { toB64 } from './views';
-import { World, type Building, type Citizen, type Town } from './world';
+import { World, type Army, type Building, type Citizen, type Town } from './world';
 
 const VERSION = 2;
 
@@ -28,6 +28,8 @@ export interface SaveData {
   towns: Town[];
   buildings: Building[];
   citizens: Citizen[];
+  /** Дружины; у старых сохранений отсутствуют — тогда дружин нет. */
+  armies?: Army[];
 }
 
 export function save(w: World): SaveData {
@@ -38,6 +40,7 @@ export function save(w: World): SaveData {
     towns: [...w.towns.values()].map((t) => ({ ...t, rsv: {} })),
     buildings: [...w.buildings.values()].map((b) => ({ ...b, inc: {}, outRsv: {}, crew: 0 })),
     citizens: [...w.citizens.values()],
+    armies: [...w.armies.values()].map((a) => ({ ...a, members: [...a.members], tiles: [...a.tiles] })),
   };
 }
 
@@ -69,10 +72,21 @@ export function load(d: SaveData): World {
     if (!(b.lvl >= 1)) b.lvl = 1;
     // У старых сохранений снаряжения стражи ещё не было
     b.equip ??= 0;
+    b.hp ??= b.kind === 'tower' ? 30 : 0;
     w.buildings.set(b.id, b);
     for (const i of w.footTiles(b)) w.bat[i] = b.id;
   }
-  for (const c of copy.c) w.citizens.set(c.id, c);
+  for (const c of copy.c) {
+    // У старых сохранений дружин ещё не было
+    c.army ??= 0;
+    c.armyEquip ??= false;
+    w.citizens.set(c.id, c);
+  }
+  for (const a of d.armies ?? []) {
+    a.tiles ??= [];
+    a.members = a.members.filter((id) => w.citizens.get(id)?.army === a.id);
+    if (a.members.length) w.armies.set(a.id, a);
+  }
   const mark = u8(d.mark);
   for (let i = 0; i < mark.length; i++) if (mark[i]) w.setMark(i, mark[i]);
   w.relabel();
