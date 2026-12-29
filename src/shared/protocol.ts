@@ -79,7 +79,7 @@ export interface HappyParts {
 export type RelState = 'neutral' | 'friend' | 'ally' | 'truce';
 
 /** Что можно предложить другому городу. */
-export type OfferKind = 'friend' | 'ally' | 'truce' | 'province';
+export type OfferKind = 'friend' | 'ally' | 'truce' | 'province' | 'demand' | 'aid';
 
 /** Дипломатическое предложение: живёт на городе-адресате до решения или истечения. */
 export interface DiploOffer {
@@ -93,6 +93,10 @@ export interface DiploOffer {
   prov?: number;
   /** Цена выкупа в предложении о провинции. */
   price?: number;
+  /** Ресурс или золото в просьбе о помощи. */
+  res?: Res | 'gold';
+  /** Количество в просьбе о помощи. */
+  amount?: number;
   /** Тик, до которого предложение живёт. */
   until: number;
 }
@@ -136,6 +140,8 @@ export interface TownView {
   offersIn: DiploOffer[];
   /** Исходящие предложения этого города другим. */
   offersOut: DiploOffer[];
+  /** Репутация города: разрывы договоров её роняют, помощь — поднимает. */
+  rep: number;
 }
 
 export interface LogEntry {
@@ -192,8 +198,8 @@ export type Command =
   | { k: 'trade'; r: Res; n: number }
   | { k: 'minfree'; n: number }
   | { k: 'rename'; name: string }
-  /** Политика между городами: предложить, принять, отклонить, отозвать или разорвать отношения с городом to. */
-  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break'; kind?: OfferKind; offer?: number; prov?: number; price?: number };
+  /** Политика между городами: предложить, принять, отклонить, отозвать, разорвать отношения или подарить помощь городу to. */
+  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break' | 'gift'; kind?: OfferKind; offer?: number; prov?: number; price?: number; res?: Res | 'gold'; n?: number };
 
 /** Биты для команды mark. */
 export const MARK_TREES = 1;

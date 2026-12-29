@@ -447,6 +447,80 @@ describe('политика между городами', () => {
     expect(relOf(a, b.id)).toBe('ally');
     expect(relOf(b, a.id)).toBe('ally');
   });
+
+  it('притязание передаёт землю бесплатно; отказ охлаждает союз и роняет репутацию', () => {
+    const { w, a, b } = twoTowns('притязания');
+    const built = new Set<number>();
+    for (const bd of w.buildings.values()) for (const i of w.footTiles(bd)) built.add(w.map.province[i]);
+    const p = w.map.provinces.find((q) => w.provOwner[q.id] === a.id && !built.has(q.id) && q.near.some((n) => w.provOwner[n] === a.id))!.id;
+    w.provOwner[p] = b.id;
+    a.gold = 1000;
+    b.gold = 100;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'demand', prov: p }, 'тест')).toBeNull();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест')).toBeNull();
+    expect(w.provOwner[p]).toBe(a.id);
+    expect(a.gold).toBe(1000);
+    expect(b.gold).toBe(100);
+
+    // Отказ союзнику: союз остывает до дружбы, репутация притязателя падает
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'ally' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    const q = w.map.provinces.find((x) => x.id !== p && w.provOwner[x.id] === a.id && !built.has(x.id) && x.near.some((n) => w.provOwner[n] === a.id))!.id;
+    w.provOwner[q] = b.id;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'demand', prov: q }, 'тест')).toBeNull();
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'reject', offer: b.offers[0].id }, 'тест')).toBeNull();
+    expect(relOf(a, b.id)).toBe('friend');
+    expect(a.rep).toBe(-3);
+    expect(w.provOwner[q]).toBe(b.id);
+
+    // Землю под ратушей требовать нельзя
+    const hallB = w.buildings.get(b.hall)!;
+    const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'demand', prov: hallProv }, 'тест')).toBeTruthy();
+  });
+
+  it('просьба о помощи: помощник отдаёт запас и получает репутацию; отказ другу её роняет', () => {
+    const { w, a, b } = twoTowns('помощь');
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'friend' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    a.gold = 1000;
+    b.gold = 50;
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'propose', kind: 'aid', res: 'gold', n: 300 }, 'тест')).toBeNull();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'accept', offer: a.offers[0].id }, 'тест')).toBeNull();
+    expect(a.gold).toBe(700);
+    expect(b.gold).toBe(350);
+    expect(a.rep).toBe(2); // min(3, floor(300/150)) — помощь другу
+
+    // Отказ другу в просьбе роняет репутацию отказавшего
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'propose', kind: 'aid', res: 'gold', n: 100 }, 'тест')).toBeNull();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'reject', offer: a.offers[0].id }, 'тест')).toBeNull();
+    expect(a.rep).toBe(0);
+
+    // Принять просьбу дороже своих денег нельзя
+    a.gold = 10;
+    expect(run(w, b, { k: 'diplo', to: a.id, act: 'propose', kind: 'aid', res: 'gold', n: 500 }, 'тест')).toBeNull();
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'accept', offer: a.offers[0].id }, 'тест')).toBeTruthy();
+  });
+
+  it('подарок передаёт запас сразу; другу — с ростом репутации, нейтральному — без', () => {
+    const { w, a, b } = twoTowns('подарки');
+    a.gold = 500;
+    b.gold = 0;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'gift', res: 'gold', n: 200 }, 'тест')).toBeNull();
+    expect(a.gold).toBe(300);
+    expect(b.gold).toBe(200);
+    expect(a.rep).toBe(0);
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'gift', res: 'gold', n: 900 }, 'тест')).toBeTruthy();
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'friend' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'gift', res: 'gold', n: 150 }, 'тест')).toBeNull();
+    expect(a.rep).toBe(1); // floor(150/150)
+    a.res.wood += 300;
+    (Object.keys(b.res) as Array<keyof typeof b.res>).forEach((r) => { b.res[r] = 0; });
+    const bw = b.res.wood;
+    expect(run(w, a, { k: 'diplo', to: b.id, act: 'gift', res: 'wood', n: 120 }, 'тест')).toBeNull();
+    expect(b.res.wood).toBe(bw + 120);
+  });
 });
 
 describe('копирование и перемещение зданий', () => {

@@ -3,7 +3,7 @@
 // а ритм по сложности держит сам бот: лёгкий — раз в 150 тиков, средний — раз в 50, сложный — раз в 25.
 import { BUILDINGS, HALL_MAX, HALL_UPGRADES, footprint, type Kind } from '../shared/buildings';
 import { claimCost, claimError, countTargets, idx, placementError, roadLine } from '../shared/placement';
-import type { Res } from '../shared/resources';
+import { FOODS, type Res } from '../shared/resources';
 import type { BotLevel } from '../shared/protocol';
 import { TECH, canResearch, eraOf, type TechId } from '../shared/tech';
 import { run, ownedProvinces } from './commands';
@@ -90,6 +90,16 @@ export class Bot {
         const cost = claimCost(ownedProvinces(w, t)) + (this.easy ? 40 : this.hard ? 220 : 120) - (relOf(t, from.id) === 'ally' ? 80 : 0);
         yes = (o.price ?? 0) >= cost;
       }
+      if (o.kind === 'aid') {
+        const rel = relOf(t, from.id);
+        const n = o.amount ?? 0;
+        if (o.res === 'gold') yes = t.gold > n + (this.easy ? 80 : this.hard ? 420 : 220) && (rel !== 'neutral' || this.easy);
+        else if (o.res) yes = avail(t, o.res) > n * (this.easy ? 1.5 : this.hard ? 3 : 2) && (rel !== 'neutral' || this.easy);
+      }
+      if (o.kind === 'demand') {
+        const ratio = theirs / Math.max(1, mine);
+        yes = ratio >= (this.easy ? 1 : this.hard ? 1.6 : 1.3);
+      }
       run(w, t, { k: 'diplo', to: from.id, act: yes ? 'accept' : 'reject', offer: o.id }, 'Бот');
     }
     // Свои инициативы — в начале года, не чаще
@@ -104,9 +114,32 @@ export class Bot {
       });
     const o = others[0];
     if (!o) return;
+    // Помощь голодающему другу или союзнику — подарок едой со своего избытка
+    if (foodTotal(t) / Math.max(1, mine) > 7) {
+      for (const f of others) {
+        const fr = relOf(t, f.id);
+        if (fr !== 'friend' && fr !== 'ally') continue;
+        if (foodTotal(f) / Math.max(1, popOf(f.id)) >= 3) continue;
+        const res = FOODS.reduce((best, r) => (avail(t, r) > avail(t, best) ? r : best), FOODS[0]);
+        if (avail(t, res) > 120) run(w, t, { k: 'diplo', to: f.id, act: 'gift', res, n: 120 }, 'Бот');
+        break;
+      }
+    }
     if (t.offers.some((x) => x.from === o.id) || o.offers.some((x) => x.from === t.id)) return;
     const rel = relOf(t, o.id);
     const theirs = popOf(o.id);
+    // Сложный бот давит на слабого соседа притязанием на свободную граничащую землю
+    if (this.hard && rel !== 'truce' && mine >= theirs * 1.4) {
+      const hallB = w.buildings.get(o.hall)!;
+      const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
+      const built = new Set<number>();
+      for (const bd of w.buildings.values()) for (const i of w.footTiles(bd)) built.add(w.map.province[i]);
+      const p = w.map.provinces.find((q) => w.provOwner[q.id] === o.id && q.id !== hallProv && !built.has(q.id) && q.near.some((n) => w.provOwner[n] === t.id));
+      if (p) {
+        run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'demand', prov: p.id }, 'Бот');
+        return;
+      }
+    }
     if (rel === 'neutral') {
       if (this.hard && theirs >= mine * 0.7) run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'ally' }, 'Бот');
       else if (this.easy || theirs >= mine * 0.4) run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'friend' }, 'Бот');

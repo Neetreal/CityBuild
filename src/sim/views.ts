@@ -73,6 +73,7 @@ export function townView(w: World, t: Town): TownView {
     rel: { ...(t.rel ?? {}) }, truceUntil: { ...(t.truceUntil ?? {}) },
     offersIn: (t.offers ?? []).filter((o) => o.until > w.tick).map((o) => ({ ...o })),
     offersOut: [...w.towns.values()].flatMap((o) => (o.offers ?? []).filter((x) => x.from === t.id && x.until > w.tick).map((x) => ({ ...x }))),
+    rep: t.rep ?? 0,
   };
 }
 

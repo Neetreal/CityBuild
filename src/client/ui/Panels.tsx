@@ -8,7 +8,7 @@ import { SPEEDS, TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf } from '../../shared
 import { claimCost } from '../../shared/placement';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
 import type { DiploOffer, RelState, TownView } from '../../shared/protocol';
-import { FOODS, RES, RESOURCES, RES_GROUPS } from '../../shared/resources';
+import { FOODS, RES, RESOURCES, RES_GROUPS, type Res } from '../../shared/resources';
 import { BRANCHES, ERAS, HALL_FOR_ERA, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
 import { plural } from '../../shared/text';
 import { command, leaveRoom } from '../net';
@@ -521,6 +521,8 @@ function provLabel(id: number) {
 function offerText(o: DiploOffer, towns: Map<number, TownView>) {
   const other = towns.get(o.kind === 'province' ? o.to : o.from)?.name;
   if (o.kind === 'province') return `Выкуп: ${o.price} монет за ${provLabel(o.prov ?? -1)}`;
+  if (o.kind === 'demand') return `Притязание на ${provLabel(o.prov ?? -1)}`;
+  if (o.kind === 'aid') return `Просьба: ${o.amount ?? 0} ${o.res === 'gold' ? 'монет' : o.res ? RESOURCES[o.res].name : ''}`;
   return o.kind === 'friend' ? `Предложение дружбы городу ${other ?? ''}` : o.kind === 'ally' ? `Предложение союза городу ${other ?? ''}` : `Предложение перемирия городу ${other ?? ''}`;
 }
 
@@ -532,6 +534,7 @@ function Relations({ t }: { t: TownView }) {
   return (
     <Window title="Отношения" icon="link" onClose={close}>
       <p class="lead">Друзья и союзники пускают ваши дороги через свою землю и ведут караваны через свои торговые посты. Предложение живёт один сезон; перемирие — год.</p>
+      <p class="dim">Ваша репутация: <b>{t.rep > 0 ? `+${t.rep}` : t.rep}</b>{t.rep >= 10 ? ' — добрая слава' : t.rep <= -10 ? ' — дурная слава: соседи неохотно идут на союз' : ''}. Дары и помощь друзьям её поднимают, разрывы договоров и отказы в помощи — роняют.</p>
       {t.offersIn.length > 0 && (
         <>
           <h3>Входящие предложения</h3>
@@ -539,7 +542,7 @@ function Relations({ t }: { t: TownView }) {
             <div class="rel-row" key={o.id}>
               <p>
                 <b>{towns.get(o.from)?.name ?? 'Город'}</b>{' '}
-                {o.kind === 'province' ? `хочет выкупить вашу ${provLabel(o.prov ?? -1)} за ${o.price} монет` : o.kind === 'friend' ? 'предлагает дружбу' : o.kind === 'ally' ? 'предлагает союз' : 'предлагает перемирие на год'}
+                {o.kind === 'province' ? `хочет выкупить вашу ${provLabel(o.prov ?? -1)} за ${o.price} монет` : o.kind === 'demand' ? `требует ${provLabel(o.prov ?? -1)} (отказ испортит отношения)` : o.kind === 'aid' ? `просит ${o.amount ?? 0} ${o.res === 'gold' ? 'монет' : o.res ? RESOURCES[o.res].name : ''} помощи` : o.kind === 'friend' ? 'предлагает дружбу' : o.kind === 'ally' ? 'предлагает союз' : 'предлагает перемирие на год'}
               </p>
               <div class="rel-actions">
                 <button class="btn main thin" onClick={() => command({ k: 'diplo', to: o.from, act: 'accept', offer: o.id })}>Принять</button>
@@ -587,6 +590,10 @@ function RelRow({ t, o }: { t: TownView; o: TownView }) {
   }, [g, o.id, t.id]);
   const prov = useSignal(-1);
   const price = useSignal(claimCost(t.provinces) + 200);
+  const giftN = useSignal(100);
+  const giftRes = useSignal<Res | 'gold'>('gold');
+  const askN = useSignal(100);
+  const askRes = useSignal<Res | 'gold'>('gold');
   const chosen = candidates.some((p) => p.id === prov.value) ? prov.value : (candidates[0]?.id ?? -1);
   const truceLeft = Math.ceil(((t.truceUntil[o.id] ?? 0) - S.tick.value) / TICKS_PER_SEASON);
   const propose = (kind: 'friend' | 'ally' | 'truce') => command({ k: 'diplo', to: o.id, act: 'propose', kind });
@@ -613,15 +620,34 @@ function RelRow({ t, o }: { t: TownView; o: TownView }) {
           </>
         )}
         {rel === 'ally' && <button class="btn danger thin" onClick={() => command({ k: 'diplo', to: o.id, act: 'break' })}>Разорвать союз</button>}
-        {rel === 'neutral' && candidates.length > 0 && (
+        {rel !== 'truce' && candidates.length > 0 && (
           <>
             <select class="rel-prov" aria-label={`Земля города ${o.name}`} value={chosen} onChange={(e) => (prov.value = Number(e.currentTarget.value))}>
               {candidates.map((p) => <option key={p.id} value={p.id}>{provLabel(p.id)}</option>)}
             </select>
-            <input class="rel-price" type="number" min={1} value={price.value} aria-label="Цена выкупа, монет" onInput={(e) => (price.value = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)))} />
-            <button class="btn thin" disabled={chosen < 0 || price.value < 1} onClick={() => command({ k: 'diplo', to: o.id, act: 'propose', kind: 'province', prov: chosen, price: price.value })}>Купить землю</button>
+            {rel === 'neutral' && (
+              <>
+                <input class="rel-price" type="number" min={1} value={price.value} aria-label="Цена выкупа, монет" onInput={(e) => (price.value = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)))} />
+                <button class="btn thin" disabled={chosen < 0 || price.value < 1} onClick={() => command({ k: 'diplo', to: o.id, act: 'propose', kind: 'province', prov: chosen, price: price.value })}>Купить землю</button>
+              </>
+            )}
+            <button class="btn danger thin" disabled={chosen < 0} onClick={() => command({ k: 'diplo', to: o.id, act: 'propose', kind: 'demand', prov: chosen })}>Потребовать землю</button>
           </>
         )}
+      </div>
+      <div class="rel-actions">
+        <select class="rel-prov" aria-label="Ресурс подарка" value={giftRes.value} onChange={(e) => (giftRes.value = e.currentTarget.value as Res | 'gold')}>
+          <option value="gold">Монеты</option>
+          {FOODS.map((r) => <option key={r} value={r}>{RESOURCES[r].name}</option>)}
+        </select>
+        <input class="rel-price" type="number" min={1} value={giftN.value} aria-label="Количество подарка" onInput={(e) => (giftN.value = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)))} />
+        <button class="btn thin" disabled={giftN.value < 1} onClick={() => command({ k: 'diplo', to: o.id, act: 'gift', res: giftRes.value, n: giftN.value })}>Подарить</button>
+        <select class="rel-prov" aria-label="Ресурс просьбы" value={askRes.value} onChange={(e) => (askRes.value = e.currentTarget.value as Res | 'gold')}>
+          <option value="gold">Монеты</option>
+          {FOODS.map((r) => <option key={r} value={r}>{RESOURCES[r].name}</option>)}
+        </select>
+        <input class="rel-price" type="number" min={1} value={askN.value} aria-label="Количество просьбы" onInput={(e) => (askN.value = Math.max(0, Math.floor(Number(e.currentTarget.value) || 0)))} />
+        <button class="btn thin" disabled={askN.value < 1} onClick={() => command({ k: 'diplo', to: o.id, act: 'propose', kind: 'aid', res: askRes.value, n: askN.value })}>Попросить помощи</button>
       </div>
     </div>
   );
