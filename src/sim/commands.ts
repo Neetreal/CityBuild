@@ -8,6 +8,7 @@ import { RES, RESOURCES, RES_GEN, type Res } from '../shared/resources';
 import { ERAS, HALL_FOR_ERA, TECH, canResearch, eraOf } from '../shared/tech';
 import { isWater } from '../shared/worldgen';
 import { finishResearch, moveBuilding, razeBuilding, startBuilding } from './towns';
+import { disbandArmy, formArmy, orderArmy } from './army';
 import { avail, relOf, setRel, storageCap, tradeLeft, type Town, type World } from './world';
 
 const int = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
@@ -437,6 +438,12 @@ export function run(w: World, t: Town, cmd: Command, who: string): string | null
     }
     case 'diplo':
       return diplo(w, t, cmd, who);
+    case 'army': {
+      if (cmd.act === 'form') return formArmy(w, t, cmd.n ?? 0);
+      if (cmd.act === 'disband') return int(cmd.id) ? disbandArmy(w, t, cmd.id!) : 'Нет такой дружины';
+      if (cmd.act === 'target') return int(cmd.id) && int(cmd.prov) ? orderArmy(w, t, cmd.id!, cmd.prov!) : 'Неверный приказ';
+      return 'Неизвестный приказ';
+    }
     case 'found':
       return 'Город уже основан';
   }

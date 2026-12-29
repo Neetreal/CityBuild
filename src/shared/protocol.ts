@@ -10,7 +10,7 @@ export type Way = [x: number, y: number, t: number];
 
 export type Act =
   | 'idle' | 'walk' | 'cut' | 'pick' | 'dig' | 'fish' | 'hunt' | 'plant' | 'sow' | 'reap'
-  | 'haul' | 'build' | 'craft' | 'teach' | 'serve' | 'trade' | 'guard' | 'eat' | 'rest' | 'warm' | 'fun' | 'arrive';
+  | 'haul' | 'build' | 'craft' | 'teach' | 'serve' | 'trade' | 'guard' | 'march' | 'eat' | 'rest' | 'warm' | 'fun' | 'arrive';
 
 /** Почему здание не работает. */
 export type Status = 'ok' | 'nostaff' | 'noinput' | 'full' | 'notarget' | 'season' | 'noale';
@@ -146,6 +146,21 @@ export interface TownView {
   rep: number;
   /** Оборона: суммарная сила всех сторожевых башен города. */
   defense: number;
+  /** Дружины города: живые воины, снаряженные и цель-поход. */
+  armies: ArmyView[];
+  /** Сколько жителей сейчас в дружинах города. */
+  soldiers: number;
+}
+
+/** Одна дружина глазами клиента. */
+export interface ArmyView {
+  id: number;
+  /** Живых воинов. */
+  n: number;
+  /** Воинов со снаряжением (инструментами). */
+  equip: number;
+  /** Провинция-цель; −1 — стойбище, дружина дома. */
+  target: number;
 }
 
 export interface LogEntry {
@@ -203,7 +218,8 @@ export type Command =
   | { k: 'minfree'; n: number }
   | { k: 'rename'; name: string }
   /** Политика между городами: предложить, принять, отклонить, отозвать, разорвать отношения или подарить помощь городу to. */
-  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break' | 'gift'; kind?: OfferKind; offer?: number; prov?: number; price?: number; res?: Res | 'gold'; n?: number };
+  | { k: 'diplo'; to: number; act: 'propose' | 'accept' | 'reject' | 'cancel' | 'break' | 'gift'; kind?: OfferKind; offer?: number; prov?: number; price?: number; res?: Res | 'gold'; n?: number }
+  | { k: 'army'; act: 'form' | 'disband' | 'target'; n?: number; id?: number; prov?: number };
 
 /** Биты для команды mark. */
 export const MARK_TREES = 1;

@@ -7,7 +7,7 @@ import { BUILDINGS, footprint } from '../../shared/buildings';
 import { SPEEDS, TICKS_PER_SEASON, TICKS_PER_YEAR, seasonOf } from '../../shared/config';
 import { claimCost } from '../../shared/placement';
 import { buyPrice, deal, sellPrice } from '../../shared/market';
-import type { DiploOffer, RelState, TownView } from '../../shared/protocol';
+import type { ArmyView, DiploOffer, RelState, TownView } from '../../shared/protocol';
 import { FOODS, RES, RESOURCES, RES_GROUPS, type Res } from '../../shared/resources';
 import { BRANCHES, ERAS, HALL_FOR_ERA, TECH, TECHS, canResearch, eraOf, type TechId } from '../../shared/tech';
 import { plural } from '../../shared/text';
@@ -566,9 +566,69 @@ function Relations({ t }: { t: TownView }) {
           ))}
         </>
       )}
+      <h3>Ваши дружины</h3>
+      <Squads t={t} towns={towns} />
       <h3>Города</h3>
       {others.length ? others.map((o) => <RelRow key={o.id} t={t} o={o} />) : <p class="dim">Пока вы здесь единственный город. Соседи появятся, когда кто-то ещё обоснуется на карте.</p>}
     </Window>
+  );
+}
+
+/** Дружины своего города: сформировать, отдать приказ, распустить. */
+function Squads({ t, towns }: { t: TownView; towns: Map<number, TownView> }) {
+  const g = S.game.now;
+  const n = useSignal(5);
+  // Цели приказа: свои провинции и нестоличные провинции нейтральных городов
+  const targets = useMemo(() => {
+    if (!g) return [];
+    const out: { prov: number; label: string }[] = [];
+    for (const p of g.map.provinces) {
+      const owner = g.provOwner[p.id];
+      if (owner === t.id) {
+        out.push({ prov: p.id, label: `${provLabel(p.id)} (ваша)` });
+        continue;
+      }
+      if (owner < 0 || (t.rel[owner] ?? 'neutral') !== 'neutral') continue;
+      const hall = [...g.buildings.values()].find((b) => b.k === 'townhall' && b.t === owner);
+      const hallProv = hall ? g.map.province[g.map.size * (hall.y + 2) + (hall.x + 2)] : -1;
+      if (p.id === hallProv) continue;
+      out.push({ prov: p.id, label: `${provLabel(p.id)} · ${towns.get(owner)?.name ?? 'Город'}` });
+    }
+    return out;
+  }, [g, t.id]);
+  return (
+    <>
+      <div class="rel-actions">
+        <input class="rel-price" type="number" min={1} max={30} value={n.value} aria-label="Число дружинников" onInput={(e) => (n.value = Math.max(0, Math.min(30, Math.floor(Number(e.currentTarget.value) || 0))))} />
+        <button class="btn main thin" disabled={n.value < 1} onClick={() => command({ k: 'army', act: 'form', n: n.value })}>Сформировать дружину</button>
+      </div>
+      <p class="dim">Дружина живёт лагерем: ест из запасов города и получает жалованье каждый сезон, голодная — разбегается. Снаряжение — инструменты со склада: вооружённый воин вдвое сильнее. Своя провинция в приказе — оборона, чужая нейтральная — штурм: беззащитный захватят через три раунда боя.</p>
+      {t.armies.map((a) => <SquadRow key={a.id} a={a} targets={targets} />)}
+      {t.armies.length === 0 && <p class="dim">Дружин пока нет. Для похода нужны взрослые жители и ноги: дружина дойдёт только по своей земле, через воду без мостов не переправится.</p>}
+    </>
+  );
+}
+
+/** Строка одной дружины: состав, цель и приказы. */
+function SquadRow({ a, targets }: { a: ArmyView; targets: { prov: number; label: string }[] }) {
+  const sel = useSignal(a.target);
+  const opts = a.target >= 0 && !targets.some((x) => x.prov === a.target)
+    ? [...targets, { prov: a.target, label: 'Текущая цель' }]
+    : targets;
+  const chosen = sel.value === -1 ? -1 : opts.some((x) => x.prov === sel.value) ? sel.value : a.target;
+  const goalText = a.target < 0 ? 'дома, в стойбище' : (opts.find((x) => x.prov === a.target)?.label ?? 'в походе');
+  return (
+    <div class="rel-row">
+      <p>Дружина: <b>{a.n}</b> воинов · снаряжено {a.equip} · сейчас: {goalText}</p>
+      <div class="rel-actions">
+        <select class="rel-prov" aria-label="Куда отправить дружину" value={chosen} onChange={(e) => (sel.value = Number(e.currentTarget.value))}>
+          <option value={-1}>Домой (стойбище)</option>
+          {opts.map((x) => <option key={x.prov} value={x.prov}>{x.label}</option>)}
+        </select>
+        <button class="btn thin" onClick={() => command({ k: 'army', act: 'target', id: a.id, prov: chosen })}>Приказ</button>
+        <button class="btn danger thin" onClick={() => command({ k: 'army', act: 'disband', id: a.id })}>Расформировать</button>
+      </div>
+    </div>
   );
 }
 
@@ -605,7 +665,7 @@ function RelRow({ t, o }: { t: TownView; o: TownView }) {
         <b>{o.name}</b>
         <span class={`rel-badge rel-${rel}`}>{REL_NAMES[rel]}{rel === 'truce' && truceLeft > 0 ? ` · ~${truceLeft} ${plural(truceLeft, 'сезон', 'сезона', 'сезонов')}` : ''}</span>
       </div>
-      <p class="dim">{o.pop} {plural(o.pop, 'житель', 'жителя', 'жителей')} · {o.provinces} {plural(o.provinces, 'провинция', 'провинции', 'провинций')}{o.defense > 0 ? ` · оборона ${o.defense}` : ''}{owners ? ` · ${owners}` : ''}</p>
+      <p class="dim">{o.pop} {plural(o.pop, 'житель', 'жителя', 'жителей')} · {o.provinces} {plural(o.provinces, 'провинция', 'провинции', 'провинций')}{o.defense > 0 ? ` · оборона ${o.defense}` : ''}{o.soldiers > 0 ? ` · в дружинах ${o.soldiers} чел.` : ''}{owners ? ` · ${owners}` : ''}</p>
       <div class="rel-actions">
         {rel === 'neutral' && (
           <>

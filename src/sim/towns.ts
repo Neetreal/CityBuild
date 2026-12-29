@@ -10,6 +10,7 @@ import { TECH } from '../shared/tech';
 import { plural } from '../shared/text';
 import { Terrain } from '../shared/worldgen';
 import { abort, abortFor, act, localTemp, plotYield, setPlan } from './citizens';
+import { armyStep } from './army';
 import { FEMALE, MALE } from './names';
 import {
   add, avail, bedsOf, foodTotal, newBuilding, newTown, relOf, setRel,
@@ -34,6 +35,7 @@ export function step(w: World) {
     if (c.wake <= t) act(w, c);
   }
   for (const town of w.towns.values()) if ((t + town.id) % 10 === 0) manage(w, town);
+  armyStep(w);
 }
 
 // --- Основание города и здания ---
@@ -164,7 +166,7 @@ function spawn(w: World, t: Town, female: boolean, age: number): Citizen {
     born: Math.round(w.tick - (age / AGE_PER_YEAR) * TICKS_PER_YEAR), span: w.rng.range(58, 82),
     home: 0, work: 0, x: 0, y: 0, path: null, plan: [], goal: 'idle', carry: null,
     wake: w.tick + 1 + w.rng.int(10),
-    sat: w.rng.range(70, 100), heat: 100, rest: w.rng.range(60, 100), fun: w.rng.range(60, 90), hp: 100, in: 0,
+    sat: w.rng.range(70, 100), heat: 100, rest: w.rng.range(60, 100), fun: w.rng.range(60, 90), hp: 100, in: 0, army: 0, armyEquip: false,
   };
   w.citizens.set(c.id, c);
   w.ch.people.add(c.id);
@@ -199,9 +201,15 @@ export function removeCitizen(w: World, c: Citizen) {
 /** Потребности. false — житель умер. */
 function needs(w: World, c: Citizen): boolean {
   const child = w.age(c) < ADULT_AGE;
-  c.sat = Math.max(0, c.sat - (child ? 0.8 : 1.5));
-  c.rest = Math.max(0, c.rest - (child ? 0.4 : 1.05));
-  c.fun = Math.max(20, c.fun - 0.5);
+  // Дружинник в лагере: еда и отдых — из походных запасов города (см. sim/army), голодом не мучается
+  if (c.army) {
+    c.sat = Math.max(c.sat, 60);
+    c.rest = Math.max(c.rest, 60);
+  } else {
+    c.sat = Math.max(0, c.sat - (child ? 0.8 : 1.5));
+    c.rest = Math.max(0, c.rest - (child ? 0.4 : 1.05));
+    c.fun = Math.max(20, c.fun - 0.5);
+  }
   const at = c.in ? w.buildings.get(c.in) : undefined;
   const T = localTemp(w, c.x, c.y);
   if (T >= COLD_AT) c.heat = Math.min(100, c.heat + 6);
@@ -209,17 +217,23 @@ function needs(w: World, c: Citizen): boolean {
   else if (at?.kind === 'townhall') c.heat = Math.min(75, Math.max(c.heat, c.heat + 9));
   else if (!at) c.heat = Math.max(0, c.heat - (COLD_AT - T) * 0.13);
 
+  // У лагеря дружины всегда есть костёр и еда из обоза: боец не мёрзнет и не голодает
+  if (c.army) c.heat = Math.max(c.heat, 55);
+
   const town = w.towns.get(c.town)!;
   // Проголодался посреди долгого дела: бросает его и идёт есть. Без этого рыбалка
   // или дальняя доставка доводят его до нуля, хотя в складе еда есть
-  if (c.sat < 40 && c.goal !== 'eat' && FOODS.some((f) => town.res[f] >= 1)) abort(w, c);
+  if (!c.army && c.sat < 40 && c.goal !== 'eat' && FOODS.some((f) => town.res[f] >= 1)) abort(w, c);
 
   if (c.sat <= 0) c.hp -= 2.2;
   if (c.heat <= 0) c.hp -= 3;
   if (c.sat > 15 && c.heat > 15) c.hp = Math.min(100, c.hp + 1);
   if (c.hp <= 0) {
-    const cause = c.sat <= 0 ? 'от голода' : 'от холода';
-    w.log(town, 'bad', `${c.name} ${c.female ? 'умерла' : 'умер'} ${cause}`, c);
+    if (c.army) w.log(town, 'bad', `${c.name} ${c.female ? 'погибла' : 'погиб'} в бою`, c);
+    else {
+      const cause = c.sat <= 0 ? 'от голода' : 'от холода';
+      w.log(town, 'bad', `${c.name} ${c.female ? 'умерла' : 'умер'} ${cause}`, c);
+    }
     removeCitizen(w, c);
     return false;
   }
@@ -378,7 +392,7 @@ function assignJobs(w: World, t: Town, adults: Citizen[]) {
       w.touch(b);
     }
   }
-  const free = adults.filter((c) => !c.work);
+  const free = adults.filter((c) => !c.work && !c.army);
   let spare = free.length - t.minFree;
   const rank = (b: Building) => (b.prio ? 100 : 0) + BUILDINGS[b.kind].prio;
   while (spare > 0 && open.length) {

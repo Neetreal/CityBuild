@@ -375,6 +375,10 @@ function think(w: World, c: Citizen) {
   // Отрезан от города (снесли мост): переправляем на свой берег
   if (w.regionAt(c.x, c.y) !== w.regionAt(...w.door(hall))) rescue(w, c, hall);
 
+  // Дружинник с приказом: походом и боем управляет армия, обычные нужды и работы — не для него
+  const army = c.army ? w.armies.get(c.army) : undefined;
+  if (army && army.target >= 0) return;
+
   // Проголодался — сначала поесть: и груз, и еда лежат на складе, дорога одна
   if (c.sat < 40 && FOODS.some((f) => t.res[f] >= 1)) return void setPlan(w, c, 'eat', [{ k: 'store' }, { k: 'eat' }]);
   if (c.carry) return void setPlan(w, c, 'haul', [{ k: 'store' }, { k: 'drop' }]);

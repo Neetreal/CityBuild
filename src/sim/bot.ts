@@ -9,7 +9,8 @@ import { TECH, canResearch, eraOf, type TechId } from '../shared/tech';
 import { run, ownedProvinces } from './commands';
 import { step } from './towns';
 import { TICKS_PER_YEAR } from '../shared/config';
-import { avail, bedsOf, foodTotal, relOf, townDefense, type Town, World } from './world';
+import { avail, bedsOf, foodTotal, provinceDefense, relOf, townDefense, type Town, World } from './world';
+import { armyStrength } from './army';
 
 const ORDER: TechId[] = [
   'farming', 'forestry', 'charcoal', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'gardens',
@@ -151,6 +152,48 @@ export class Bot {
     if (rel === 'friend' && !this.easy && t.gold > 400) run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'ally' }, 'Бот');
   }
 
+  /** Дружины: формирует по численности и сложности; сложный штурмует слабую чужую землю, остальные обороняют границу. */
+  private army() {
+    const { w, t } = this;
+    const pop = [...w.citizensOf(t.id)].length;
+    const mine = [...w.armies.values()].find((a) => a.town === t.id);
+    if (!mine) {
+      const size = this.hard ? 8 : this.easy ? 5 : 6;
+      const need = this.hard ? 24 : this.easy ? 48 : 34;
+      if (pop >= need) run(w, t, { k: 'army', act: 'form', n: size }, 'Бот');
+      return;
+    }
+    // Приказы пересматриваем не чаще раза в год
+    if (w.tick % TICKS_PER_YEAR >= this.interval) return;
+    const hall = w.buildings.get(t.hall)!;
+    const hallProv = w.map.province[idx(hall.x + 2, hall.y + 2)];
+    if (this.hard && armyStrength(w, mine) >= 6) {
+      const str = armyStrength(w, mine);
+      const cands = w.map.provinces
+        .filter((q) => {
+          const o = w.provOwner[q.id];
+          if (o === t.id || o <= 0) return false;
+          const ot = w.towns.get(o);
+          if (!ot || relOf(t, o) !== 'neutral') return false;
+          const oh = w.buildings.get(ot.hall)!;
+          if (w.map.province[idx(oh.x + 2, oh.y + 2)] === q.id) return false;
+          if (!q.near.some((n) => w.provOwner[n] === t.id)) return false;
+          return provinceDefense(w, q.id) < str;
+        })
+        .sort((a, b) => provinceDefense(w, a.id) - provinceDefense(w, b.id));
+      if (cands[0] && mine.target !== cands[0].id) {
+        run(w, t, { k: 'army', act: 'target', id: mine.id, prov: cands[0].id }, 'Бот');
+        return;
+      }
+    }
+    // Оборона: своя граничащая с чужими провинция с самой крепкой башней
+    if (mine.target < 0 || w.provOwner[mine.target] === t.id) {
+      const own = w.map.provinces.filter((q) => w.provOwner[q.id] === t.id && q.id !== hallProv && q.near.some((n) => w.provOwner[n] > 0 && w.provOwner[n] !== t.id));
+      own.sort((a, b) => provinceDefense(w, b.id) - provinceDefense(w, a.id));
+      if (own[0] && mine.target !== own[0].id) run(w, t, { k: 'army', act: 'target', id: mine.id, prov: own[0].id }, 'Бот');
+    }
+  }
+
   think() {
     const { w, t } = this;
     // Ритм — по мировому тику, а не по состоянию бота: после загрузки мир идёт точно так же
@@ -163,6 +206,7 @@ export class Bot {
       if (next) run(w, t, { k: 'research', id: next }, 'Бот');
     }
     this.diplo();
+    this.army();
     const hall = w.buildings.get(t.hall)!;
     const pop = [...w.citizensOf(t.id)].length;
     const sites = [...w.buildingsOf(t.id)].filter((b) => !b.done).length;

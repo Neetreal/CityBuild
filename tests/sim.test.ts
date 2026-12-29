@@ -538,15 +538,23 @@ describe('сторожевая башня и оборона', () => {
 
   it('пустая башня держит 2, стражник без снаряжения — 1, со снаряжением — 3', () => {
     const { w, t, b } = townWithTower();
-    expect(towerDefense(b)).toBe(2);
-    b.staff = [101, 102, 103];
-    expect(towerDefense(b)).toBe(5);
+    expect(towerDefense(w, b)).toBe(2);
+    const folks = [...w.citizensOf(t.id)].slice(0, 3);
+    for (const c of folks) { c.x = b.x; c.y = b.y; }
+    b.staff = folks.map((c) => c.id);
+    expect(towerDefense(w, b)).toBe(5);
     b.equip = 2;
-    expect(towerDefense(b)).toBe(9);
+    expect(towerDefense(w, b)).toBe(9);
+    // Ушедший с башни стражник оборону не держит, хоть и числится в штате
+    folks[0].x = b.x + 40;
+    folks[0].y = b.y + 40;
+    expect(towerDefense(w, b)).toBe(8);
+    folks[0].x = b.x;
+    folks[0].y = b.y;
     expect(townDefense(w, t)).toBe(9);
     expect(provinceDefense(w, w.map.province[idx(b.x, b.y)])).toBe(9);
     b.done = false;
-    expect(towerDefense(b)).toBe(0);
+    expect(towerDefense(w, b)).toBe(0);
     expect(townDefense(w, t)).toBe(0);
   });
 
@@ -562,6 +570,120 @@ describe('сторожевая башня и оборона', () => {
     const eq = b.equip;
     expect(run(w, t, { k: 'raze', id: b.id }, 'тест')).toBeNull();
     expect(t.res.tools).toBe(eq);
+  });
+});
+
+describe('дружины и штурм провинций', () => {
+  function twoSettled(seed: string) {
+    const w = new World(seed);
+    return { w, a: settle(w, 0, 'Север'), b: settle(w, 1, 'Юг') };
+  }
+  /** Чужая незанятая провинция у границы своих земель, как в тесте выкупа. */
+  function borderProv(w: World, from: Town, to: Town) {
+    const built = new Set<number>();
+    for (const bd of w.buildings.values()) for (const i of w.footTiles(bd)) built.add(w.map.province[i]);
+    const p = w.map.provinces.find((q) => w.provOwner[q.id] === from.id && !built.has(q.id) && q.near.some((n) => w.provOwner[n] === from.id))!.id;
+    w.provOwner[p] = to.id;
+    return p;
+  }
+
+  it('дружина собирается из взрослых, снаряжается инструментами и распускается обратно', () => {
+    const w = new World('дружина-сбор');
+    const t = settle(w);
+    t.res.tools = 2;
+    expect(run(w, t, { k: 'army', act: 'form', n: 4 }, 'тест')).toBeNull();
+    const a = [...w.armies.values()][0];
+    expect(a.members).toHaveLength(4);
+    expect(t.res.tools).toBe(0);
+    expect(a.members.filter((id) => w.citizens.get(id)!.armyEquip).length).toBe(2);
+    for (const id of a.members) {
+      expect(w.citizens.get(id)!.army).toBe(a.id);
+      expect(w.citizens.get(id)!.work).toBe(0);
+    }
+    expect(run(w, t, { k: 'army', act: 'disband', id: a.id }, 'тест')).toBeNull();
+    expect(w.armies.size).toBe(0);
+    expect(t.res.tools).toBe(2);
+    expect(run(w, t, { k: 'army', act: 'form', n: 99 }, 'тест')).toBeTruthy();
+  });
+
+  it('приказы: штурм нейтральной земли разрешён, столичной и дружественной — нет', () => {
+    const { w, a, b } = twoSettled('дружина-приказ');
+    const p = borderProv(w, a, b);
+    a.res.tools = 10;
+    run(w, a, { k: 'army', act: 'form', n: 3 }, 'тест');
+    const army = [...w.armies.values()][0];
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeNull();
+    const hallB = w.buildings.get(b.hall)!;
+    const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: hallProv }, 'тест')).toBeTruthy();
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'friend' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeTruthy();
+    run(w, a, { k: 'diplo', to: b.id, act: 'break' }, 'тест');
+    run(w, a, { k: 'diplo', to: b.id, act: 'propose', kind: 'truce' }, 'тест');
+    run(w, b, { k: 'diplo', to: a.id, act: 'accept', offer: b.offers[0].id }, 'тест');
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeTruthy();
+    // Своя земля под оборону — всегда можно
+    const own = w.map.provinces.find((q) => w.provOwner[q.id] === a.id)!.id;
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: own }, 'тест')).toBeNull();
+  });
+
+  it('дружина захватывает беззащитную провинцию; репутация захватчика падает', () => {
+    const { w, a, b } = twoSettled('дружина-захват');
+    const p = borderProv(w, a, b);
+    a.res.tools = 10;
+    a.res.berries += 400;
+    expect(run(w, a, { k: 'army', act: 'form', n: 6 }, 'тест')).toBeNull();
+    const army = [...w.armies.values()][0];
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeNull();
+    let steps = 0;
+    while (w.provOwner[p] !== a.id && steps < 40000) {
+      step(w);
+      steps++;
+    }
+    expect(w.provOwner[p]).toBe(a.id);
+    expect(a.rep).toBe(-6);
+    expect(w.armies.get(army.id)?.members.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it('слабая дружина разбивается о башню со стражей и провинцию не берёт', () => {
+    const { w, a, b } = twoSettled('дружина-оборона');
+    const p = borderProv(w, a, b);
+    // Башня на захваченной провинции: один стражник (want=1), снаряжён своим инструментом
+    b.res.wood += 500;
+    b.res.stone += 500;
+    const hall = w.buildings.get(b.hall)!;
+    let spot: [number, number] | null = null;
+    for (let i = 0; i < w.map.province.length && !spot; i++) {
+      if (w.map.province[i] !== p) continue;
+      const x = i % w.map.size;
+      const y = Math.floor(i / w.map.size);
+      if (!placementError(w, 'tower', x, y, 0, b.id, w.regionAt(...w.door(hall)))) spot = [x, y];
+    }
+    expect(spot).toBeTruthy();
+    expect(run(w, b, { k: 'build', b: 'tower', x: spot![0], y: spot![1], r: 0 }, 'тест')).toBeNull();
+    const tw = [...w.buildingsOf(b.id)].find((q) => q.kind === 'tower')!;
+    tw.done = true;
+    tw.want = 1;
+    const gc = [...w.citizensOf(b.id)][0];
+    gc.work = tw.id;
+    tw.staff = [gc.id];
+    gc.x = tw.x;
+    gc.y = tw.y;
+    gc.plan = [];
+    gc.path = null;
+    a.res.tools = 0;
+    a.res.berries += 400;
+    expect(run(w, a, { k: 'army', act: 'form', n: 3 }, 'тест')).toBeNull();
+    const army = [...w.armies.values()].find((x) => x.town === a.id)!;
+    expect(run(w, a, { k: 'army', act: 'target', id: army.id, prov: p }, 'тест')).toBeNull();
+    let steps = 0;
+    while (w.armies.has(army.id) && steps < 40000) {
+      step(w);
+      steps++;
+    }
+    expect(w.provOwner[p]).toBe(b.id);
+    expect(w.buildings.has(tw.id)).toBe(true);
   });
 });
 

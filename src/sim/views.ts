@@ -75,6 +75,20 @@ export function townView(w: World, t: Town): TownView {
     offersOut: [...w.towns.values()].flatMap((o) => (o.offers ?? []).filter((x) => x.from === t.id && x.until > w.tick).map((x) => ({ ...x }))),
     rep: t.rep ?? 0,
     defense: townDefense(w, t),
+    armies: [...w.armies.values()].filter((a) => a.town === t.id).map((a) => {
+      let n = 0;
+      let equip = 0;
+      for (const id of a.members) {
+        const c = w.citizens.get(id);
+        if (c && c.army === a.id && c.hp > 0) {
+          n++;
+          if (c.armyEquip) equip++;
+        }
+      }
+      return { id: a.id, n, equip, target: a.target };
+    }),
+    soldiers: [...w.armies.values()].filter((a) => a.town === t.id)
+      .reduce((s, a) => s + a.members.filter((id) => { const c = w.citizens.get(id); return !!c && c.army === a.id && c.hp > 0; }).length, 0),
   };
 }
 
