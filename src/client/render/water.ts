@@ -106,6 +106,8 @@ export class Water {
           #include <fog_fragment>
         }`,
     });
+    const waterSize = SIZE;
+    mat.customProgramCacheKey = () => `cb-water-${waterSize}`;
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
