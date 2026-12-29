@@ -22,6 +22,7 @@ const OFFER_TEXT: Record<string, string> = {
   truce: 'предложение перемирия на год',
   demand: 'притязание на вашу провинцию',
   aid: 'просьбу о помощи',
+  peace: 'предложение мира',
 };
 
 /** Сколько стоит помощь в монетах — для репутации за подарки союзникам. */
@@ -75,9 +76,11 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
   switch (cmd.act) {
     case 'propose': {
       const kind = cmd.kind;
-      if (kind !== 'friend' && kind !== 'ally' && kind !== 'truce' && kind !== 'province' && kind !== 'demand' && kind !== 'aid') return 'Неверное предложение';
+      if (kind !== 'friend' && kind !== 'ally' && kind !== 'truce' && kind !== 'province' && kind !== 'demand' && kind !== 'aid' && kind !== 'peace') return 'Неверное предложение';
       if (other.offers.some((o) => o.from === t.id && o.kind === kind)) return 'Такое предложение уже отправлено';
       let provObj: { x: number; y: number } | undefined;
+      if (kind === 'peace' && rel !== 'war') return 'Мириться можно, только пока идёт война с этим городом';
+      if (rel === 'war' && kind !== 'peace') return 'Сначала заключите мир с этим городом';
       if (kind === 'friend' && rel !== 'neutral') return rel === 'truce' ? 'Сначала дождёмся конца перемирия' : 'Отношения уже оформлены';
       if (kind === 'ally' && (rel === 'ally' || rel === 'truce')) return rel === 'ally' ? 'Уже союзники' : 'Сначала дождёмся конца перемирия';
       if (kind === 'truce' && rel !== 'neutral') return 'Перемирие нужно только при нейтралитете — у нас и так договор';
@@ -130,6 +133,14 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
       if (offer.kind === 'friend' && rel !== 'neutral') { purgeOffers(w, t.id, other.id); return 'Отношения уже оформлены'; }
       if (offer.kind === 'ally' && rel === 'ally') { purgeOffers(w, t.id, other.id); return 'Уже союзники'; }
       if (offer.kind === 'truce' && rel !== 'neutral') { purgeOffers(w, t.id, other.id); return 'Перемирие уже не нужно — отношения оформлены'; }
+      if (offer.kind === 'peace') {
+        if (rel !== 'war') { purgeOffers(w, t.id, other.id); return 'Война уже окончена'; }
+        setRel(t, other, 'neutral');
+        purgeOffers(w, t.id, other.id);
+        w.log(t, 'good', `${who}: мир с городом ${other.name} заключён`, hallOf(other));
+        w.log(other, 'good', `Город ${t.name} принял мир: война окончена`, hallOf(t));
+        return null;
+      }
       if (offer.kind === 'province') {
         // Предложил покупатель (other), принимает продавец (t) — деньги текут от покупателя к продавцу
         const p = offer.prov!;
@@ -200,6 +211,7 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
       return null;
     }
     case 'gift': {
+      if (rel === 'war') return 'Нельзя одаривать врага во время войны';
       const res = cmd.res;
       if (res !== 'gold' && !isRes(res)) return 'Неверный подарок';
       if (!int(cmd.n) || cmd.n < 1 || cmd.n > 100_000) return 'Неверное количество';
@@ -213,7 +225,19 @@ function diplo(w: World, t: Town, cmd: Extract<Command, { k: 'diplo' }>, who: st
       w.log(t, 'good', `${who}: подарок городу ${other.name} — ${amountLabel(res, n)}`, hallOf(other));
       return null;
     }
+    case 'war': {
+      if (rel === 'war') return 'Война уже идёт';
+      if (rel === 'truce') return 'Во время перемирия войну объявить нельзя';
+      // Предательство союзника бьёт по репутации сильнее войны с нейтралом
+      t.rep -= rel === 'ally' ? 15 : rel === 'friend' ? 8 : 3;
+      setRel(t, other, 'war');
+      purgeOffers(w, t.id, other.id);
+      w.log(t, 'bad', `${who}: объявлена война городу ${other.name}`, hallOf(other));
+      w.log(other, 'bad', `Город ${t.name} объявил вам войну!`, hallOf(t));
+      return null;
+    }
     case 'break': {
+      if (rel === 'war') return 'Войну заканчивают миром или победой';
       if (rel === 'neutral') return 'Отношений нет — рвать нечего';
       if (rel === 'truce') return 'Перемирие нельзя нарушить досрочно';
       const was = rel === 'ally' ? 'союз' : 'дружбу';

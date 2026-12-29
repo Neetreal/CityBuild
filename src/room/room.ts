@@ -142,6 +142,11 @@ export class Room {
     for (const [id, bot] of this.botsCtl) {
       const p = this.players.get(id);
       if (!p) continue;
+      // Город бота пал в войне — приказы отдавать некому и незачем
+      if (!this.world.towns.has(p.town)) {
+        this.botsCtl.delete(id);
+        continue;
+      }
       if ([...this.players.values()].some((h) => !h.bot && h.ws && h.town === p.town)) continue;
       try {
         bot.think();
@@ -249,9 +254,11 @@ export class Room {
         if (!c || typeof c !== 'object') return;
         if (c.k === 'found') {
           if (!okCell(c.x, c.y) || ![0, 1, 2, 3].includes(c.r)) return this.send(p, { k: 'reject', text: 'Неверное место' });
-          // Первый свой город — бесплатно; каждый следующий стоит 100 из казны текущего города
-          const pay = p.towns.length ? w.towns.get(p.town) : undefined;
-          if (p.towns.length && (!pay || pay.gold < 100)) return this.send(p, { k: 'reject', text: 'Для нового города нужно 100 золота' });
+          // Первый свой город — бесплатно; каждый следующий стоит 100 из казны живого города.
+          // Погибший в войне город казны не держит: основывать новый можно сразу.
+          p.towns = p.towns.filter((id) => w.towns.has(id));
+          const pay = p.towns.length ? w.towns.get(p.towns[p.towns.length - 1]) : undefined;
+          if (pay && pay.gold < 100) return this.send(p, { k: 'reject', text: 'Для нового города нужно 100 золота' });
           const t = foundTown(w, clean(c.name, 24) || 'Новый город', p.color, c.x, c.y, c.r, p.towns);
           if (typeof t === 'string') return this.send(p, { k: 'reject', text: t });
           if (pay) pay.gold -= 100;

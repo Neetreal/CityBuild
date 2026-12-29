@@ -76,6 +76,7 @@ export class Bot {
     const { w, t } = this;
     const popOf = (id: number) => [...w.citizensOf(id)].length;
     const mine = popOf(t.id);
+    const armyStrOf = (town: Town) => [...w.armies.values()].filter((a) => a.town === town.id).reduce((s, a) => s + armyStrength(w, a), 0);
     for (const o of [...t.offers]) {
       const from = w.towns.get(o.from);
       if (!from) continue;
@@ -103,10 +104,25 @@ export class Bot {
         // Угроза у границы сильнее голой численности: крепкая башня рядом заставляет уступить
         if (!yes && ratio >= 1 && townDefense(w, from) > townDefense(w, t) + 8) yes = true;
       }
+      if (o.kind === 'peace') {
+        // Мир принимают, когда война явно проигрывается; побеждающий воюет дальше
+        const ms = armyStrOf(t);
+        yes = ms === 0 || armyStrOf(from) >= ms * 1.5 || ms < 4;
+      }
       run(w, t, { k: 'diplo', to: from.id, act: yes ? 'accept' : 'reject', offer: o.id }, 'Бот');
     }
     // Свои инициативы — в начале года, не чаще
     if (w.tick % TICKS_PER_YEAR >= this.interval) return;
+    // Проигрываем войну вдвое по силе — запросить мир прежде новых инициатив
+    for (const o of w.towns.values()) {
+      if (o.id === t.id || relOf(t, o.id) !== 'war') continue;
+      if (t.offers.some((x) => x.from === t.id && x.kind === 'peace')) continue;
+      const ts = armyStrOf(o);
+      if (ts >= 6 && armyStrOf(t) * 2 <= ts) {
+        run(w, t, { k: 'diplo', to: o.id, act: 'propose', kind: 'peace' }, 'Бот');
+        return;
+      }
+    }
     const hall = w.buildings.get(t.hall)!;
     const others = [...w.towns.values()]
       .filter((o) => o.id !== t.id)
@@ -159,7 +175,9 @@ export class Bot {
     const mine = [...w.armies.values()].find((a) => a.town === t.id);
     if (!mine) {
       const size = this.hard ? 8 : this.easy ? 5 : 6;
-      const need = this.hard ? 24 : this.easy ? 48 : 34;
+      let need = this.hard ? 24 : this.easy ? 48 : 34;
+      // Идёт война — дружина нужнее размера города
+      if (Object.values(t.rel).includes('war')) need = Math.min(need, 16);
       if (pop >= need) run(w, t, { k: 'army', act: 'form', n: size }, 'Бот');
       return;
     }
@@ -169,20 +187,24 @@ export class Bot {
     const hallProv = w.map.province[idx(hall.x + 2, hall.y + 2)];
     if (this.hard && armyStrength(w, mine) >= 6) {
       const str = armyStrength(w, mine);
+      const hallProvs = new Set<number>();
+      for (const o of w.towns.values()) {
+        const h = w.buildings.get(o.hall)!;
+        hallProvs.add(w.map.province[idx(h.x + 2, h.y + 2)]);
+      }
       const cands = w.map.provinces
         .filter((q) => {
           const o = w.provOwner[q.id];
-          if (o === t.id || o <= 0) return false;
-          const ot = w.towns.get(o);
-          if (!ot || relOf(t, o) !== 'neutral') return false;
-          const oh = w.buildings.get(ot.hall)!;
-          if (w.map.province[idx(oh.x + 2, oh.y + 2)] === q.id) return false;
+          if (o === t.id || o <= 0 || relOf(t, o) === 'truce') return false;
           if (!q.near.some((n) => w.provOwner[n] === t.id)) return false;
           return provinceDefense(w, q.id) < str;
         })
-        .sort((a, b) => provinceDefense(w, a.id) - provinceDefense(w, b.id));
-      if (cands[0] && mine.target !== cands[0].id) {
-        run(w, t, { k: 'army', act: 'target', id: mine.id, prov: cands[0].id }, 'Бот');
+        .sort((a, b) => (hallProvs.has(a.id) ? 1 : 0) - (hallProvs.has(b.id) ? 1 : 0) || provinceDefense(w, a.id) - provinceDefense(w, b.id));
+      const c = cands[0];
+      if (c && mine.target !== c.id) {
+        // Штурм — только после объявления войны
+        if (relOf(t, w.provOwner[c.id]) !== 'war') run(w, t, { k: 'diplo', to: w.provOwner[c.id], act: 'war' }, 'Бот');
+        else run(w, t, { k: 'army', act: 'target', id: mine.id, prov: c.id }, 'Бот');
         return;
       }
     }

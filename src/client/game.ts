@@ -170,7 +170,11 @@ export class Game implements Grid {
       this.dirtyProvinces = true;
     }
     if (d.market) this.market = d.market;
-    for (const t of d.towns ?? []) this.towns.set(t.id, t);
+    // Список городов в дельте полный: погибший в войне город должен исчезнуть, а не остаться призраком
+    if (d.towns) {
+      this.towns.clear();
+      for (const t of d.towns) this.towns.set(t.id, t);
+    }
   }
 
   /** Двигает время и жителей. dt — секунды. */
