@@ -1,6 +1,6 @@
 // Земля: рельеф, трава, песок, скалы, дороги, снег, границы владений и подсветка инструментов.
 import * as THREE from 'three';
-import { SIZE, WATER_Y } from '../../shared/config';
+import { SIZE, WATER_Y, setSize } from '../../shared/config';
 import { BUILDINGS, footprint, isTree, type Kind } from '../../shared/buildings';
 import { doorTile } from '../../shared/buildings';
 import { claimError, idx } from '../../shared/placement';
@@ -51,6 +51,7 @@ export class Ground {
   };
 
   constructor(private readonly game: Game) {
+    setSize(game.map.size);
     const { map } = game;
     this.smoothHeights();
     this.height.set(this.base);
