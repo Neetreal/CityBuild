@@ -1,6 +1,6 @@
 // Сцена целиком: камера, свет, сезоны и слои мира.
 import * as THREE from 'three';
-import { COLD_AT, SIZE, TICKS_PER_YEAR, WATER_Y, temperature } from '../../shared/config';
+import { COLD_AT, SIZE, TICKS_PER_YEAR, WATER_Y, setSize, temperature } from '../../shared/config';
 import { footprint, type Kind } from '../../shared/buildings';
 import type { BuildingView } from '../../shared/protocol';
 import type { Game, Person } from '../game';
@@ -145,6 +145,8 @@ export class View {
 
   /** Показать мир: в меню — пустая карта, в игре — город. */
   show(game: Game) {
+    // Размер — мировой для этой карты: слои строятся по общему SIZE и обязаны совпасть с её картой
+    setSize(game.map.size);
     // Другая карта — центр орбиты переехал в новый центр мира
     const changed = this.game !== game;
     if (changed) {
