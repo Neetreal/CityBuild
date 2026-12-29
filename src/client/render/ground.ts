@@ -463,7 +463,7 @@ uniform sampler2D uPlan;
 uniform sampler2D uOwnCol;
 uniform vec3 uTownColor;
 uniform vec4 uCircle, uSelect;
-#define SIZE ${SIZE}.0
+#define SIZE ${this.game.map.size}.0
 ${NOISE}
 ${CLOUDS}
 float boxDist(vec2 p, vec4 r, float round) {
@@ -610,6 +610,8 @@ if (uSelectOn > 0.0) {
 }
 #include <opaque_fragment>`);
     };
-    mat.customProgramCacheKey = () => 'cb-ground';
+    // Программа печёт размер карты в шейдер: ключ обязан его учитывать, иначе Three переиспользует программу меню (144) для большой карты
+    const groundSize = this.game.map.size;
+    mat.customProgramCacheKey = () => `cb-ground-${groundSize}`;
   }
 }

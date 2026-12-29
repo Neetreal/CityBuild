@@ -209,11 +209,12 @@ export class Nature {
       s.vertexShader = s.vertexShader
         .replace('attribute vec3 aFx;', 'attribute vec3 aFx;\nuniform sampler2D uPaint;\nuniform float uSnow;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-vec4 ptv = texture2D(uPaint, instanceMatrix[3].xz / ${SIZE}.0);
+vec4 ptv = texture2D(uPaint, instanceMatrix[3].xz / ${this.game.map.size}.0);
 transformed *= step(ptv.r + ptv.g, 0.12) * (1.0 - 0.8 * uSnow);
 if (aFx.x > 2.5) transformed *= 1.0 - uAutumn;`);
     };
-    mat.customProgramCacheKey = () => 'cb-decor';
+    const decorSize = this.game.map.size;
+    mat.customProgramCacheKey = () => `cb-decor-${decorSize}`;
     const kinds = [tuft(null), tuft('#f2e8d8'), tuft('#e7c24a'), tuft('#8f7fd0'), reed()];
     const lists: { x: number; z: number; r: number }[][][] = kinds.map(() => Array.from({ length: this.PER * this.PER }, () => []));
     for (let y = 1; y < SIZE - 1; y++) {
