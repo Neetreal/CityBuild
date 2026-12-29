@@ -535,6 +535,7 @@ function Relations({ t }: { t: TownView }) {
     <Window title="Отношения" icon="link" onClose={close}>
       <p class="lead">Друзья и союзники пускают ваши дороги через свою землю и ведут караваны через свои торговые посты. Предложение живёт один сезон; перемирие — год.</p>
       <p class="dim">Ваша репутация: <b>{t.rep > 0 ? `+${t.rep}` : t.rep}</b>{t.rep >= 10 ? ' — добрая слава' : t.rep <= -10 ? ' — дурная слава: соседи неохотно идут на союз' : ''}. Дары и помощь друзьям её поднимают, разрывы договоров и отказы в помощи — роняют.</p>
+      {t.defense > 0 && <p class="dim">Оборона ваших башен: <b>{t.defense}</b>. Башня защищает провинцию, где стоит; снаряжённый стражник держит её втрое крепче голого. Соседи эту силу видят.</p>}
       {t.offersIn.length > 0 && (
         <>
           <h3>Входящие предложения</h3>
@@ -604,7 +605,7 @@ function RelRow({ t, o }: { t: TownView; o: TownView }) {
         <b>{o.name}</b>
         <span class={`rel-badge rel-${rel}`}>{REL_NAMES[rel]}{rel === 'truce' && truceLeft > 0 ? ` · ~${truceLeft} ${plural(truceLeft, 'сезон', 'сезона', 'сезонов')}` : ''}</span>
       </div>
-      <p class="dim">{o.pop} {plural(o.pop, 'житель', 'жителя', 'жителей')} · {o.provinces} {plural(o.provinces, 'провинция', 'провинции', 'провинций')}{owners ? ` · ${owners}` : ''}</p>
+      <p class="dim">{o.pop} {plural(o.pop, 'житель', 'жителя', 'жителей')} · {o.provinces} {plural(o.provinces, 'провинция', 'провинции', 'провинций')}{o.defense > 0 ? ` · оборона ${o.defense}` : ''}{owners ? ` · ${owners}` : ''}</p>
       <div class="rel-actions">
         {rel === 'neutral' && (
           <>

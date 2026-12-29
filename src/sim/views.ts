@@ -6,7 +6,7 @@ import { RES, type Res, type ResMap } from '../shared/resources';
 import { moveView } from './citizens';
 import { ownedProvinces } from './commands';
 import { happyOf, questProgress } from './towns';
-import { bedsOf, storageCap, tradeLeft, type Building, type Citizen, type Town, type World } from './world';
+import { bedsOf, storageCap, townDefense, tradeLeft, type Building, type Citizen, type Town, type World } from './world';
 
 export const toB64 = (a: Uint8Array | Uint16Array) => {
   const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -26,7 +26,7 @@ export function buildingView(b: Building): BuildingView {
   return {
     id: b.id, k: b.kind, t: b.town, x: b.x, y: b.y, r: b.rot, done: b.done,
     p: b.done || !def.work ? 1 : Math.round((b.work / def.work) * 100) / 100,
-    got: trim(b.got), lvl: b.lvl, want: b.want, staff: b.staff.length, folk: b.folk.length,
+    got: trim(b.got), lvl: b.lvl, want: b.want, staff: b.staff.length, equip: b.equip ?? 0, folk: b.folk.length,
     in: trim(b.in), out: trim(b.out), st: b.status, prio: b.prio, warm: b.warm, charm: b.charm,
     ...(b.kind === 'field' ? { crop: b.crop, plots: b.plots.map((v) => (v <= 0 ? 0 : v >= 100 ? 5 : 1 + Math.floor(v / 25))).join('') } : {}),
     made: trim(b.made), madePrev: trim(b.madePrev),
@@ -74,6 +74,7 @@ export function townView(w: World, t: Town): TownView {
     offersIn: (t.offers ?? []).filter((o) => o.until > w.tick).map((o) => ({ ...o })),
     offersOut: [...w.towns.values()].flatMap((o) => (o.offers ?? []).filter((x) => x.from === t.id && x.until > w.tick).map((x) => ({ ...x }))),
     rep: t.rep ?? 0,
+    defense: townDefense(w, t),
   };
 }
 

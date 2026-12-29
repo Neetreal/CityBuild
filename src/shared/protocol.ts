@@ -10,7 +10,7 @@ export type Way = [x: number, y: number, t: number];
 
 export type Act =
   | 'idle' | 'walk' | 'cut' | 'pick' | 'dig' | 'fish' | 'hunt' | 'plant' | 'sow' | 'reap'
-  | 'haul' | 'build' | 'craft' | 'teach' | 'serve' | 'trade' | 'eat' | 'rest' | 'warm' | 'fun' | 'arrive';
+  | 'haul' | 'build' | 'craft' | 'teach' | 'serve' | 'trade' | 'guard' | 'eat' | 'rest' | 'warm' | 'fun' | 'arrive';
 
 /** Почему здание не работает. */
 export type Status = 'ok' | 'nostaff' | 'noinput' | 'full' | 'notarget' | 'season' | 'noale';
@@ -29,6 +29,8 @@ export interface BuildingView {
   lvl: number;
   want: number;
   staff: number;
+  /** Стражников со снаряжением (инструментами) — только у сторожевой башни. */
+  equip: number;
   folk: number;
   in: ResMap;
   out: ResMap;
@@ -142,6 +144,8 @@ export interface TownView {
   offersOut: DiploOffer[];
   /** Репутация города: разрывы договоров её роняют, помощь — поднимает. */
   rep: number;
+  /** Оборона: суммарная сила всех сторожевых башен города. */
+  defense: number;
 }
 
 export interface LogEntry {

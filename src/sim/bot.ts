@@ -9,7 +9,7 @@ import { TECH, canResearch, eraOf, type TechId } from '../shared/tech';
 import { run, ownedProvinces } from './commands';
 import { step } from './towns';
 import { TICKS_PER_YEAR } from '../shared/config';
-import { avail, bedsOf, foodTotal, relOf, type Town, World } from './world';
+import { avail, bedsOf, foodTotal, relOf, townDefense, type Town, World } from './world';
 
 const ORDER: TechId[] = [
   'farming', 'forestry', 'charcoal', 'pottery', 'trade', 'milling', 'carts', 'brewing', 'writing', 'mining', 'gardens',
@@ -99,6 +99,8 @@ export class Bot {
       if (o.kind === 'demand') {
         const ratio = theirs / Math.max(1, mine);
         yes = ratio >= (this.easy ? 1 : this.hard ? 1.6 : 1.3);
+        // Угроза у границы сильнее голой численности: крепкая башня рядом заставляет уступить
+        if (!yes && ratio >= 1 && townDefense(w, from) > townDefense(w, t) + 8) yes = true;
       }
       run(w, t, { k: 'diplo', to: from.id, act: yes ? 'accept' : 'reject', offer: o.id }, 'Бот');
     }
@@ -128,8 +130,9 @@ export class Bot {
     if (t.offers.some((x) => x.from === o.id) || o.offers.some((x) => x.from === t.id)) return;
     const rel = relOf(t, o.id);
     const theirs = popOf(o.id);
-    // Сложный бот давит на слабого соседа притязанием на свободную граничащую землю
-    if (this.hard && rel !== 'truce' && mine >= theirs * 1.4) {
+    // Сложный бот давит на слабого соседа притязанием на свободную граничащую землю;
+    // крепкую оборону соседа он не трогает, пока сам не станет заметно сильнее неё
+    if (this.hard && rel !== 'truce' && mine >= theirs * 1.4 && (townDefense(w, t) >= townDefense(w, o) || mine >= theirs * 2.4)) {
       const hallB = w.buildings.get(o.hall)!;
       const hallProv = w.map.province[idx(hallB.x + 2, hallB.y + 2)];
       const built = new Set<number>();
@@ -205,6 +208,8 @@ export class Bot {
     if (pop > (this.hard ? 20 : 26) && want('brewery', 1)) return;
     if (pop > (this.hard ? 20 : 26) && want('tavern', 1)) return;
     if (pop > (this.hard ? 20 : 26) && want('school', 1)) return;
+    // Сторожевые башни: сложный бот сторожит границы рано и крепко, остальные — когда вырастут
+    if (pop > (this.hard ? 18 : this.easy ? 40 : 26) && want('tower', this.hard && pop > 40 ? 2 : 1)) return;
     if (pop > (this.hard ? 26 : 34) && want('mine', 1)) return;
     if (this.count('smelter') + this.count('smithy') > 0 && want('charcoal', 1 + (pop > (this.hard ? 50 : 70) ? 1 : 0))) return;
     if (pop > (this.hard ? 26 : 34) && want('smelter', 1)) return;

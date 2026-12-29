@@ -6,7 +6,7 @@ import { RES, type Res } from '../src/shared/resources';
 import { run } from '../src/sim/commands';
 import { load, save } from '../src/sim/save';
 import { step } from '../src/sim/towns';
-import { bedsOf, foodTotal, relOf, type Town } from '../src/sim/world';
+import { bedsOf, foodTotal, provinceDefense, relOf, towerDefense, townDefense, type Town } from '../src/sim/world';
 import { Bot, World, settle } from './bot';
 
 const YEAR = 4800;
@@ -520,6 +520,48 @@ describe('политика между городами', () => {
     const bw = b.res.wood;
     expect(run(w, a, { k: 'diplo', to: b.id, act: 'gift', res: 'wood', n: 120 }, 'тест')).toBeNull();
     expect(b.res.wood).toBe(bw + 120);
+  });
+});
+
+describe('сторожевая башня и оборона', () => {
+  function townWithTower() {
+    const w = new World('башня');
+    const t = settle(w);
+    t.res.wood += 500;
+    t.res.stone += 500;
+    const [x, y] = spotFor(w, t, 'tower');
+    expect(run(w, t, { k: 'build', b: 'tower', x, y, r: 0 }, 'тест')).toBeNull();
+    const b = [...w.buildingsOf(t.id)].find((q) => q.kind === 'tower')!;
+    b.done = true;
+    return { w, t, b };
+  }
+
+  it('пустая башня держит 2, стражник без снаряжения — 1, со снаряжением — 3', () => {
+    const { w, t, b } = townWithTower();
+    expect(towerDefense(b)).toBe(2);
+    b.staff = [101, 102, 103];
+    expect(towerDefense(b)).toBe(5);
+    b.equip = 2;
+    expect(towerDefense(b)).toBe(9);
+    expect(townDefense(w, t)).toBe(9);
+    expect(provinceDefense(w, w.map.province[idx(b.x, b.y)])).toBe(9);
+    b.done = false;
+    expect(towerDefense(b)).toBe(0);
+    expect(townDefense(w, t)).toBe(0);
+  });
+
+  it('стража получает инструменты со склада сама; снос возвращает их на склад', () => {
+    const { w, t, b } = townWithTower();
+    t.res.tools = 2;
+    b.want = 2;
+    for (let k = 0; k < 60; k++) step(w);
+    expect(b.staff.length).toBeGreaterThan(0);
+    expect(b.equip).toBe(Math.min(b.staff.length, 2));
+    expect(b.equip).toBeGreaterThan(0);
+    expect(t.res.tools).toBe(2 - b.equip);
+    const eq = b.equip;
+    expect(run(w, t, { k: 'raze', id: b.id }, 'тест')).toBeNull();
+    expect(t.res.tools).toBe(eq);
   });
 });
 

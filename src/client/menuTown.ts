@@ -24,7 +24,7 @@ export function menuGame(): Game {
   const put = (k: Kind, x: number, y: number, r: number, lvl = 1): boolean => {
     if (placementError(g, k, x, y, r, k === 'townhall' ? 0 : 1)) return false;
     const b: BuildingView = {
-      id: id++, k, t: 1, x, y, r, done: true, p: 1, got: {}, lvl, want: BUILDINGS[k].jobs, staff: BUILDINGS[k].jobs, folk: 4,
+      id: id++, k, t: 1, x, y, r, done: true, p: 1, got: {}, lvl, want: BUILDINGS[k].jobs, staff: BUILDINGS[k].jobs, equip: BUILDINGS[k].jobs, folk: 4,
       in: {}, out: {}, st: 'ok', prio: false, warm: true, charm: 0, made: {}, madePrev: {},
       ...(k === 'field' ? { crop: x < at.x ? ('turnip' as const) : ('wheat' as const), plots: '4'.repeat(25) } : {}),
     };

@@ -67,6 +67,8 @@ export function load(d: SaveData): World {
   for (const b of copy.b) {
     // У старых сохранений уровня может не быть — ратуша и дома начинаются с первого
     if (!(b.lvl >= 1)) b.lvl = 1;
+    // У старых сохранений снаряжения стражи ещё не было
+    b.equip ??= 0;
     w.buildings.set(b.id, b);
     for (const i of w.footTiles(b)) w.bat[i] = b.id;
   }

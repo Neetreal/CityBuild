@@ -528,6 +528,10 @@ function work(w: World, c: Citizen, t: Town, b: Building): boolean {
     case 'tradepost':
       setStatus(w, b, 'ok');
       return setPlan(w, c, 'trade', [{ k: 'door', b: b.id }, { k: 'wait', t: 160, in: b.id }]);
+    case 'tower':
+      // Стража стоит у башни на виду, а не прячется внутри
+      setStatus(w, b, 'ok');
+      return setPlan(w, c, 'guard', [{ k: 'door', b: b.id }, { k: 'wait', t: 160 / speed }]);
   }
   return false;
 }

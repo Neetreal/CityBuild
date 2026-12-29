@@ -28,6 +28,7 @@ export const KINDS = [
   'school',
   'tavern',
   'tradepost',
+  'tower',
   'gatherer',
   'fisher',
   'hunter',
@@ -132,6 +133,10 @@ export const BUILDINGS: Record<Kind, BuildingDef> = {
   tradepost: {
     name: 'Торговый пост', desc: 'Продавайте излишки и покупайте недостающее. Каждый торговец проводит 60 единиц за сезон.',
     cat: 'town', w: 4, h: 3, cost: { wood: 45, stone: 20 }, gold: 60, work: 420, jobs: 2, tech: 'trade', prio: 1,
+  },
+  tower: {
+    name: 'Сторожевая башня', desc: 'Высокая вышка. Стража защищает провинцию, где стоит башня: одна башня держит землю крепче пустой, а стражник со снаряжением втрое сильнее стражника без него. Снаряжение — инструменты: их куёт кузница из железа.',
+    cat: 'town', w: 2, h: 2, cost: { wood: 30, stone: 25 }, work: 420, jobs: 3, upkeep: 5, prio: 0,
   },
 
   gatherer: {
